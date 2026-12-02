@@ -188,6 +188,17 @@ public interface DataClient
     boolean isDefault( );
 
     /**
+     * Tells whether the data client can be used. A data client that cannot is never selected, by its name or as the
+     * default one.
+     * 
+     * @return true if the data client can be used (the default)
+     */
+    default boolean isAvailable( )
+    {
+        return true;
+    }
+
+    /**
      * 
      * @param _bDefault
      *            true if the dataclient is a default data client

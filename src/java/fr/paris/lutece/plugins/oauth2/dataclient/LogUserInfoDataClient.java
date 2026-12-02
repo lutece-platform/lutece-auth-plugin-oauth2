@@ -33,6 +33,8 @@
  */
 package fr.paris.lutece.plugins.oauth2.dataclient;
 
+import org.apache.commons.lang3.StringUtils;
+
 import java.io.IOException;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -46,6 +48,18 @@ import fr.paris.lutece.plugins.oauth2.business.Token;
 public class LogUserInfoDataClient extends AbstractDataClient
 {
     private static final String ERROR_TYPE_USERINFO = "ERROR_RETRIEVING_USER_INFO";
+
+    /**
+     * This client sends the access token of the user to its data server and writes the answer in the response: it is
+     * only available on a site that configures the data server (oauth2.dataclient.logUserInfo.dataServerUri).
+     *
+     * @return true if a data server is configured
+     */
+    @Override
+    public boolean isAvailable( )
+    {
+        return StringUtils.isNotBlank( getDataServerUri( ) );
+    }
 
 
     /**

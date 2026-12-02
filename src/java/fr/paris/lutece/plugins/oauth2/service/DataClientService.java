@@ -39,6 +39,8 @@ import jakarta.inject.Inject;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
+import java.util.stream.Stream;
+
 import org.apache.commons.lang3.StringUtils;
 import fr.paris.lutece.plugins.oauth2.dataclient.DataClient;
 import fr.paris.lutece.plugins.oauth2.web.Constants;
@@ -111,7 +113,7 @@ public DataClientService( )
      */
     public boolean isDataClient( String strName )
     {
-        return _dataClients.stream( ).anyMatch( dataClient -> StringUtils.equals( dataClient.getName( ), strName ) );
+        return getAvailableClients( ).anyMatch( dataClient -> StringUtils.equals( dataClient.getName( ), strName ) );
     }
 
      /**
@@ -123,7 +125,7 @@ public DataClientService( )
      */
     private DataClient getClient( String strName )
     {
-        return _dataClients.stream()
+        return getAvailableClients( )
                 .filter( dataClient -> StringUtils.equals ( dataClient.getName( ), strName ) )
                 .findFirst( )
                 .orElseThrow( () -> new IllegalArgumentException( "No DataClient found with name: " + strName ) );   
@@ -142,9 +144,20 @@ public DataClientService( )
     public DataClient getDefaultClient( HttpServletRequest request )
     {
 
-        return _dataClients.stream( ).filter( x -> x.isDefault( )).findFirst( )
-                .orElse( _dataClients.stream(   ).findFirst( ).orElse( null ) );
+        return getAvailableClients( ).filter( x -> x.isDefault( )).findFirst( )
+                .orElse( getAvailableClients( ).findFirst( ).orElse( null ) );
 
+    }
+
+    /**
+     * Gives the data clients that can be used: one that is not available (see DataClient.isAvailable) is never
+     * selected, by its name or as the default one.
+     *
+     * @return the available data clients
+     */
+    private Stream<DataClient> getAvailableClients( )
+    {
+        return _dataClients.stream( ).filter( DataClient::isAvailable );
     }
 
     /**
