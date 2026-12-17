@@ -143,7 +143,7 @@ public class CallbackHandlerTest extends LuteceTestCase
         MockHttpServletRequest request = new MockHttpServletRequest( );
         request.addParameter( Constants.PARAMETER_CODE, "code" );
         request.addParameter( Constants.PARAMETER_STATE, "forged" );
-        request.getSession( true ).setAttribute( "test" + Constants.STATE_SESSION_VARIABLE, "expected" );
+        getHandler( ).createPendingAuthorization( request.getSession( true ) );
         RedirectResponse response = new RedirectResponse( );
 
         getHandler( ).handle( request, response );
@@ -160,9 +160,11 @@ public class CallbackHandlerTest extends LuteceTestCase
     {
         MockHttpServletRequest request = new MockHttpServletRequest( );
         request.addParameter( Constants.PARAMETER_ERROR, "a&b c=d" );
+        CallbackHandler handler = getHandler( );
+        request.addParameter( Constants.PARAMETER_STATE, handler.createPendingAuthorization( request.getSession( true ) ).getState( ) );
         RedirectResponse response = new RedirectResponse( );
 
-        getHandler( ).handle( request, response );
+        handler.handle( request, response );
 
         assertNotNull( response._strRedirectUrl );
         assertEquals( "a&b c=d", AbstractDataClientTest.getParameter( response._strRedirectUrl, Constants.PARAMETER_ERROR ), response._strRedirectUrl );

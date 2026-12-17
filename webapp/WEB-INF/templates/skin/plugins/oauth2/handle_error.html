@@ -1,7 +1,10 @@
 <@cTpl>
 <@cContainer>
 	<@cTitle level=1>#i18n{oauth2.handleError.title}</@cTitle>
-	<#if error?has_content>
+	<#if invalid_state!false>
+	<p>#i18n{oauth2.handleError.labelInvalidState}</p>
+	<p><@cLink href=retry_url! label='#i18n{oauth2.handleError.labelRetry}' /></p>
+	<#elseif error?has_content>
 	<p>#i18n{oauth2.handleError.labelError} <strong>${error}</strong></p>
 	<#else>
 	<p>#i18n{oauth2.handleError.labelErrorUnknown}</p>

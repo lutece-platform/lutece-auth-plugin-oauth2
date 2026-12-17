@@ -41,6 +41,9 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import jakarta.inject.Inject;
 import jakarta.servlet.http.HttpServletRequest;
@@ -73,6 +76,11 @@ import org.apache.logging.log4j.Logger;
 public class CallbackHandler implements Serializable
 {
     private static final String PROPERTY_ERROR_PAGE = "oauth2.error.page";
+    /** Number of authorization requests of a session that may wait for their answer (sign-ins started in several tabs) */
+    static final int MAX_PENDING_AUTHORIZATIONS = 5;
+    /** Time an authorization request may wait for its answer, in milliseconds */
+    static final long PENDING_AUTHORIZATION_MAX_AGE = 10L * 60L * 1000L;
+    private static final String PENDING_AUTHORIZATIONS_SESSION_VARIABLE = "pending_authorizations";
     private static final long serialVersionUID = 1L;
     private static final Logger _logger = LogManager.getLogger(Constants.LOGGER_OAUTH2);
     private String _handlerName;
@@ -161,18 +169,30 @@ public class CallbackHandler implements Serializable
         String strError = request.getParameter( Constants.PARAMETER_ERROR );
         String strCode = request.getParameter( Constants.PARAMETER_CODE );
 
-        if ( strError != null )
+        if ( strError == null && strCode == null )
         {
-            handleError( request, response, strError );
+            handleAuthorizationRequest( request, response );
+
+            return;
+        }
+
+        // An answer (error or code) is handled only if it answers an authorization request of this session: checked before
+        // anything is written in the session, before the data client is called and before any code exchange
+        PendingAuthorization pending = consumePendingAuthorization( request );
+
+        if ( pending == null )
+        {
+            _logger.info( "OAuth2 callback refused: its state matches no pending authorization request of the session" );
+            redirectToErrorPage( request, response, Constants.ERROR_TYPE_INVALID_STATE );
         }
         else
-            if ( strCode != null )
+            if ( strError != null )
             {
-                handleAuthorizationCodeResponse( request, response );
+                handleError( request, response, strError );
             }
             else
             {
-                handleAuthorizationRequest( request, response );
+                handleAuthorizationCodeResponse( request, response, pending );
             }
     }
 
@@ -304,14 +324,13 @@ public class CallbackHandler implements Serializable
             url.addParameter( Constants.PARAMETER_RESPONSE_TYPE, Constants.RESPONSE_TYPE_CODE );
             url.addParameter( Constants.PARAMETER_REDIRECT_URI, URLEncoder.encode( generateRedirectUrl( request, dataClient ), "UTF-8" ) );
             url.addParameter( Constants.PARAMETER_SCOPE, dataClient.getScopes( ) );
-            url.addParameter( Constants.PARAMETER_STATE, createState( session ) );
-            url.addParameter( Constants.PARAMETER_NONCE, createNonce( session ) );
-            if(_authClientConf.isPkce())
+            PendingAuthorization pending = createPendingAuthorization( session );
+            url.addParameter( Constants.PARAMETER_STATE, pending.getState( ) );
+            url.addParameter( Constants.PARAMETER_NONCE, pending.getNonce( ) );
+            if ( pending.getCodeVerifier( ) != null )
             {
-            	String strCodeVerifier=createCodeVerifier(session);
-            	String strCodeChallenge=createCodeChallenge(strCodeVerifier, session);
-            	url.addParameter(Constants.PARAMETER_CODE_CHALLENGE,strCodeChallenge);
-            	url.addParameter(Constants.PARAMETER_CODE_CHALLENGE_METHOD,"S256");
+                url.addParameter( Constants.PARAMETER_CODE_CHALLENGE, createCodeChallenge( pending.getCodeVerifier( ) ) );
+                url.addParameter( Constants.PARAMETER_CODE_CHALLENGE_METHOD, "S256" );
             }
             
             
@@ -345,27 +364,21 @@ public class CallbackHandler implements Serializable
      *            The HTTP request
      * @param response
      *            The HTTP response
+     * @param pending
+     *            The authorization request this code answers (its state is checked)
      */
-    private void handleAuthorizationCodeResponse( HttpServletRequest request, HttpServletResponse response )
+    private void handleAuthorizationCodeResponse( HttpServletRequest request, HttpServletResponse response, PendingAuthorization pending )
     {
         String strCode = request.getParameter( Constants.PARAMETER_CODE );
 
-        _logger.info( "OAuth Authorization code received : " + SecurityUtil.logForgingProtect( strCode ) );
-
-        // Check valid state
-        if ( !checkState( request ) )
-        {
-            handleError( request, response, Constants.ERROR_TYPE_INVALID_STATE );
-
-            return;
-        }
+        _logger.info( "OAuth Authorization code received" );
 
         try
         {
             HttpSession session = request.getSession( );
             DataClient dataClient = _dataClientService.getClient( request );
             String strRedirectUri = generateRedirectUrl( request, dataClient );
-            Token token = getToken( strRedirectUri, strCode, session );
+            Token token = getToken( strRedirectUri, strCode, session, pending );
             dataClient.handleToken( token, request, response );
         }
         catch( IOException ex )
@@ -397,6 +410,8 @@ public class CallbackHandler implements Serializable
      *            The authorization code
      * @param session
      *            The HTTP session
+     * @param pending
+     *            The authorization request the code answers: its nonce and PKCE code verifier
      * @return The token
      * @throws IOException
      *             if an error occurs
@@ -405,242 +420,159 @@ public class CallbackHandler implements Serializable
      * @throws TokenValidationException
      *             If the token validation failed
      */
-    private Token getToken( String strRedirectUri, String strAuthorizationCode, HttpSession session )
+    private Token getToken( String strRedirectUri, String strAuthorizationCode, HttpSession session, PendingAuthorization pending )
             throws IOException, HttpAccessException, TokenValidationException
     {
 
         return _tokenService.getToken( strRedirectUri, _authClientConf, _authServerConf, strAuthorizationCode, session, _jWTParser,
-                getStoredNonce( session ),getStoredCodeVerifier(session) );
+                pending.getNonce( ), pending.getCodeVerifier( ) );
 
     }
 
     ////////////////////////////////////////////////////////////////////////////
-    // Check and trace utils
+    // Pending authorization requests: state, nonce and PKCE code verifier
 
     /**
-     * Create a cryptographically random nonce and store it in the session
+     * Creates an authorization request (cryptographically random state and nonce, PKCE code verifier when the client uses PKCE) and
+     * keeps it in the session with the other pending ones: the oldest are dropped beyond {@link #MAX_PENDING_AUTHORIZATIONS}, the
+     * expired ones are dropped.
      *
      * @param session
      *            The session
-     * @return The nonce
+     * @return The authorization request
      */
-    private String createNonce( HttpSession session )
+    PendingAuthorization createPendingAuthorization( HttpSession session )
     {
-        String nonce = new BigInteger( 128, new SecureRandom( ) ).toString( 16 );
-        session.setAttribute( getNonceAttributeSessionName( ), nonce );
+        String strCodeVerifier = null;
 
-        return nonce;
+        if ( ( _authClientConf != null ) && _authClientConf.isPkce( ) )
+        {
+            try
+            {
+                strCodeVerifier = PkceUtil.generateCodeVerifier( );
+            }
+            catch( UnsupportedEncodingException e )
+            {
+                AppLogService.error( e );
+            }
+        }
+
+        long lNow = System.currentTimeMillis( );
+        PendingAuthorization pending = new PendingAuthorization( newRandomValue( ), newRandomValue( ), strCodeVerifier, lNow );
+
+        synchronized( this )
+        {
+            Map<String, PendingAuthorization> mapPending = getPendingAuthorizations( session, lNow );
+            mapPending.put( pending.getState( ), pending );
+
+            Iterator<String> iterator = mapPending.keySet( ).iterator( );
+            while ( mapPending.size( ) > MAX_PENDING_AUTHORIZATIONS )
+            {
+                iterator.next( );
+                iterator.remove( );
+            }
+            session.setAttribute( getPendingAuthorizationsAttributeName( ), mapPending );
+        }
+
+        return pending;
     }
-    
-    
+
     /**
-     * Create a cryptographically random nonce and store it in the session
+     * Finds the pending authorization request the callback answers, by its state, and removes it (a state is used once). Nothing is
+     * written in the session, and no session is created, when the state matches no pending request.
      *
-     * @param session
-     *            The session
-     * @return The nonce
-     */
-    private String createCodeChallenge(String strCodeVerifier,HttpSession session )
-    {
-        
-    	String strChallenge=null;
-		try {
-			if(strCodeVerifier!=null)
-			{
-				strChallenge = PkceUtil.generateCodeChallenge(strCodeVerifier);
-			}
-		} catch (UnsupportedEncodingException|NoSuchAlgorithmException  e) {
-			AppLogService.error(e);
-		}
-    			
-        session.setAttribute( getCodeChallengeAttributeSessionName(), strChallenge );
-
-        return strChallenge;
-    }
-    
-    /**
-     * Create a cryptographically random nonce and store it in the session
-     *
-     * @param session
-     *            The session
-     * @return The nonce
-     */
-    private String createCodeVerifier( HttpSession session )
-    {
-        String StrCodeVerifier=null;
-		try {
-			StrCodeVerifier = PkceUtil.generateCodeVerifier();
-		} catch (UnsupportedEncodingException e) {
-			AppLogService.error(e);
-		}
-        session.setAttribute( getCodeVerifierAttributeSessionName(), StrCodeVerifier );
-
-        return StrCodeVerifier;
-    }
-    
-    
-
-    /**
-     * Get the store code verifier 
-     *
-     * @param session
-     *            The session
-     * @return The stored nonce
-     */
-    private String getStoredCodeVerifier( HttpSession session )
-    {
-        return getStoredSessionString( session, getCodeVerifierAttributeSessionName() );
-    }
-    
-    
-    /**
-     * Get the store code verifier 
-     *
-     * @param session
-     *            The session
-     * @return The stored nonce
-     */
-    private String getStoredCodeChallenge( HttpSession session )
-    {
-        return getStoredSessionString( session, getCodeChallengeAttributeSessionName() );
-    }
-    
-    
-    
-    
-    /**
-     * Get the nonce we stored in the session
-     *
-     * @param session
-     *            The session
-     * @return The stored nonce
-     */
-    private String getStoredNonce( HttpSession session )
-    {
-        return getStoredSessionString( session, getNonceAttributeSessionName( ) );
-    }
-    
-    
-
-    /**
-     * 
-     * @return the attribute name who store nonced
-     */
-    private String getNonceAttributeSessionName( )
-    {
-
-        return getHandlerName( ) == null ? Constants.NONCE_SESSION_VARIABLE : getHandlerName( ) + Constants.NONCE_SESSION_VARIABLE;
-    }
-    
-    /**
-     * 
-     * @return the attribute name who store the verifier code
-     */
-    private String getCodeVerifierAttributeSessionName( )
-    {
-
-        return getHandlerName( ) == null ? Constants.CODE_VERIFIER_SESSION_VARIABLE : getHandlerName( ) + Constants.CODE_VERIFIER_SESSION_VARIABLE;
-    }
-    
-    
-    /**
-     * 
-     * @return the attribute name who store the challenge attribute
-     */
-    private String getCodeChallengeAttributeSessionName( )
-    {
-
-        return getHandlerName( ) == null ? Constants.CODE_CHALLENGE_SESSION_VARIABLE : getHandlerName( ) + Constants.CODE_CHALLENGE_SESSION_VARIABLE;
-    }
-
-    
-    
-
-    /**
-     * check state returned by Oauth2 to the callback uri
-     * 
      * @param request
-     *            The HTTP request
-     * @return True if the state is the one stored in the session by the authorization request. A missing state is refused (login CSRF), and a
-     *         state is used once.
+     *            The HTTP request of the callback
+     * @return The authorization request, null if the state is missing, unknown or expired
      */
-    private boolean checkState( HttpServletRequest request )
+    private PendingAuthorization consumePendingAuthorization( HttpServletRequest request )
     {
         String strState = request.getParameter( Constants.PARAMETER_STATE );
-        HttpSession session = request.getSession( );
-        String strStored = getStoredState( session );
-        boolean bCheck = ( strState != null ) && strState.equals( strStored );
+        HttpSession session = request.getSession( false );
 
-        if ( bCheck )
-        {
-            session.removeAttribute( getStateAttributeSessionName( ) );
-        }
-        else
-        {
-            _logger.warn( "Bad state returned by server : {}", ( strState != null ) ? SecurityUtil.logForgingProtect( strState ) : "none" );
-        }
-
-        return bCheck;
-    }
-
-    /**
-     * Create a cryptographically random state and store it in the session
-     *
-     * @param session
-     *            The session
-     * @return The state
-     */
-    private String createState( HttpSession session )
-    {
-        String strState = new BigInteger( 128, new SecureRandom( ) ).toString( 16 );
-        session.setAttribute( getStateAttributeSessionName( ), strState );
-
-        return strState;
-    }
-
-    /**
-     * 
-     * @return the attribute name who store the sate
-     */
-    private String getStateAttributeSessionName( )
-    {
-
-        return getHandlerName( ) == null ? Constants.STATE_SESSION_VARIABLE : getHandlerName( ) + Constants.STATE_SESSION_VARIABLE;
-    }
-
-    /**
-     * Get the state we stored in the session
-     *
-     * @param session
-     *            The session
-     * @return The stored state
-     */
-    private String getStoredState( HttpSession session )
-    {
-        return getStoredSessionString( session, getStateAttributeSessionName( ) );
-    }
-
-    /**
-     * Get the named stored session variable as a string. Return null if not found or not a string.
-     *
-     * @param session
-     *            The session
-     * @param strKey
-     *            The key
-     * @return The session string
-     */
-    private static String getStoredSessionString( HttpSession session, String strKey )
-    {
-        Object object = session.getAttribute( strKey );
-
-        if ( ( object != null ) && object instanceof String )
-        {
-            return object.toString( );
-        }
-        else
+        if ( ( strState == null ) || ( session == null ) )
         {
             return null;
         }
+
+        synchronized( this )
+        {
+            Map<String, PendingAuthorization> mapPending = getPendingAuthorizations( session, System.currentTimeMillis( ) );
+            PendingAuthorization pending = mapPending.remove( strState );
+
+            if ( pending != null )
+            {
+                session.setAttribute( getPendingAuthorizationsAttributeName( ), mapPending );
+            }
+
+            return pending;
+        }
+    }
+
+    /**
+     * Returns a copy of the pending authorization requests of the session, without the expired ones
+     *
+     * @param session
+     *            The session
+     * @param lNow
+     *            The current time, in milliseconds
+     * @return The pending authorization requests by state, the oldest first
+     */
+    private Map<String, PendingAuthorization> getPendingAuthorizations( HttpSession session, long lNow )
+    {
+        Map<String, PendingAuthorization> mapPending = new LinkedHashMap<>( );
+        Object object = session.getAttribute( getPendingAuthorizationsAttributeName( ) );
+
+        if ( object instanceof Map )
+        {
+            for ( Object value : ( (Map<?, ?>) object ).values( ) )
+            {
+                if ( value instanceof PendingAuthorization && !( (PendingAuthorization) value ).isExpired( lNow, PENDING_AUTHORIZATION_MAX_AGE ) )
+                {
+                    PendingAuthorization pending = (PendingAuthorization) value;
+                    mapPending.put( pending.getState( ), pending );
+                }
+            }
+        }
+
+        return mapPending;
+    }
+
+    /**
+     * @return the name of the session attribute that keeps the pending authorization requests of this handler
+     */
+    String getPendingAuthorizationsAttributeName( )
+    {
+        return getHandlerName( ) == null ? PENDING_AUTHORIZATIONS_SESSION_VARIABLE : getHandlerName( ) + PENDING_AUTHORIZATIONS_SESSION_VARIABLE;
+    }
+
+    /**
+     * @return a cryptographically random value, for a state or a nonce
+     */
+    private static String newRandomValue( )
+    {
+        return new BigInteger( 128, new SecureRandom( ) ).toString( 16 );
+    }
+
+    /**
+     * Computes the PKCE code challenge (S256) of a code verifier
+     *
+     * @param strCodeVerifier
+     *            The code verifier
+     * @return The code challenge, null if it cannot be computed
+     */
+    private static String createCodeChallenge( String strCodeVerifier )
+    {
+        try
+        {
+            return PkceUtil.generateCodeChallenge( strCodeVerifier );
+        }
+        catch( UnsupportedEncodingException | NoSuchAlgorithmException e )
+        {
+            AppLogService.error( e );
+        }
+
+        return null;
     }
 
     /**

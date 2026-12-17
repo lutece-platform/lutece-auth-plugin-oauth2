@@ -63,7 +63,8 @@ public class Oauth2HandleErrorRenderTest extends LuteceTestCase
     /** Stand-ins of the core macros handle_error.html calls. */
     private static final String MACROS = "oauth2_test_macros.ftl";
     private static final String MACROS_SOURCE = "<#macro cTpl rest...><#nested></#macro><#macro cContainer rest...><div><#nested></div></#macro>"
-            + "<#macro cTitle level=1 rest...><h${level}><#nested></h${level}></#macro>";
+            + "<#macro cTitle level=1 rest...><h${level}><#nested></h${level}></#macro>"
+            + "<#macro cLink href label rest...><a href=\"${href}\">${label}</a></#macro>";
     private static final String ERROR = "a&b <i>c</i>";
     private static final String ERROR_ESCAPED = "<strong>a&amp;b &lt;i&gt;c&lt;/i&gt;</strong>";
 
@@ -82,6 +83,27 @@ public class Oauth2HandleErrorRenderTest extends LuteceTestCase
      */
     private static String render( String strError, Locale locale ) throws IOException, TemplateException
     {
+        Map<String, Object> model = new HashMap<>( );
+        model.put( "error", strError );
+
+        return renderModel( model, locale );
+    }
+
+    /**
+     * Renders the error page with a model.
+     *
+     * @param model
+     *            the model
+     * @param locale
+     *            the locale of the page
+     * @return the rendering, localized
+     * @throws IOException
+     *             if the template cannot be read
+     * @throws TemplateException
+     *             if the rendering fails
+     */
+    private static String renderModel( Map<String, Object> model, Locale locale ) throws IOException, TemplateException
+    {
         StringTemplateLoader macros = new StringTemplateLoader( );
         macros.putTemplate( MACROS, MACROS_SOURCE );
         Configuration cfg = new Configuration( Configuration.VERSION_2_3_0 );
@@ -92,8 +114,6 @@ public class Oauth2HandleErrorRenderTest extends LuteceTestCase
         } ) );
         cfg.addAutoInclude( MACROS );
 
-        Map<String, Object> model = new HashMap<>( );
-        model.put( "error", strError );
         StringWriter writer = new StringWriter( );
         cfg.getTemplate( TEMPLATE_HANDLE_ERROR ).process( model, writer );
 
@@ -145,6 +165,30 @@ public class Oauth2HandleErrorRenderTest extends LuteceTestCase
         assertTrue( strHtml.contains( "<h1>Erreur de connexion</h1>" ), strHtml );
         assertTrue( strHtml.contains( "<p>Une erreur est survenue : " + ERROR_ESCAPED + "</p>" ), strHtml );
         assertTrue( strHtml.contains( "Veuillez nous excuser pour la gêne occasionnée." ), strHtml );
+        assertFalse( strHtml.contains( "#i18n" ), strHtml );
+    }
+
+    /**
+     * A callback refused for its state: a generic page with a link to sign in again, in English and in French.
+     *
+     * @throws Exception
+     *             if the rendering fails
+     */
+    @Test
+    public void testInvalidStatePage( ) throws Exception
+    {
+        Map<String, Object> model = new HashMap<>( );
+        model.put( "invalid_state", true );
+        model.put( "retry_url", "jsp/site/Portal.jsp?page=mylutece&action=login" );
+
+        String strHtml = renderModel( model, Locale.ENGLISH );
+        assertTrue( strHtml.contains( "Your sign-in could not be completed" ), strHtml );
+        assertTrue( strHtml.contains( "<a href=\"jsp/site/Portal.jsp?page=mylutece&amp;action=login\">Sign in again</a>" ), strHtml );
+        assertFalse( strHtml.contains( "<strong>" ), strHtml );
+
+        strHtml = renderModel( model, Locale.FRENCH );
+        assertTrue( strHtml.contains( "Votre connexion n\u2019a pas pu aboutir" ), strHtml );
+        assertTrue( strHtml.contains( "Se connecter \u00e0 nouveau" ), strHtml );
         assertFalse( strHtml.contains( "#i18n" ), strHtml );
     }
 }

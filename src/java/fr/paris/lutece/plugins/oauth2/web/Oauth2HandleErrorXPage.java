@@ -33,12 +33,16 @@
  */
 package fr.paris.lutece.plugins.oauth2.web;
 
+import fr.paris.lutece.portal.service.security.SecurityService;
+import fr.paris.lutece.portal.service.util.AppPathService;
 import fr.paris.lutece.portal.util.mvc.commons.annotations.View;
 import fr.paris.lutece.portal.util.mvc.xpage.MVCApplication;
 import fr.paris.lutece.portal.util.mvc.xpage.annotations.Controller;
 import fr.paris.lutece.portal.web.xpages.XPage;
 
 import java.util.Map;
+
+import org.apache.commons.lang3.StringUtils;
 
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Named;
@@ -65,6 +69,8 @@ public class Oauth2HandleErrorXPage extends MVCApplication
 
     // Markers
     private static final String MARK_ERROR            = "error";
+    private static final String MARK_INVALID_STATE    = "invalid_state";
+    private static final String MARK_RETRY_URL        = "retry_url";
 
     // Parameters
     private static final String PARAMETER_ERROR       = "error";
@@ -83,8 +89,29 @@ public class Oauth2HandleErrorXPage extends MVCApplication
 
         String strError = request.getParameter( PARAMETER_ERROR );
 
-        model.put( MARK_ERROR, strError );
+        if ( Constants.ERROR_TYPE_INVALID_STATE.equals( strError ) )
+        {
+            // a callback that answers no sign-in of this session: a generic page, with a link to sign in again
+            model.put( MARK_INVALID_STATE, true );
+            model.put( MARK_RETRY_URL, getRetryUrl( ) );
+        }
+        else
+        {
+            model.put( MARK_ERROR, strError );
+        }
 
         return getXPage( TEMPLATE_HANDLE_ERROR, request.getLocale( ), model );
+    }
+
+    /**
+     * Returns the URL to sign in again: the login page of the site, or the portal when the site has no authentication
+     *
+     * @return the URL, relative to the site
+     */
+    static String getRetryUrl( )
+    {
+        String strUrl = SecurityService.isAuthenticationEnable( ) ? SecurityService.getInstance( ).getLoginPageUrl( ) : null;
+
+        return StringUtils.isNotEmpty( strUrl ) ? strUrl : AppPathService.getPortalUrl( );
     }
 }

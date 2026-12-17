@@ -91,4 +91,23 @@ public class Oauth2HandleErrorXPageTest extends LuteceTestCase
         assertNotNull( xpage.getHomePage( request ) );
         assertEquals( ERROR, xpage._model.get( MARK_ERROR ) );
     }
+
+    /**
+     * A callback refused for its state gets the generic page: no value of the request, a link to sign in again.
+     *
+     * @throws Exception
+     *             if the page cannot be built
+     */
+    @Test
+    public void testInvalidStatePage( ) throws Exception
+    {
+        MockHttpServletRequest request = new MockHttpServletRequest( );
+        request.addParameter( Constants.PARAMETER_ERROR, Constants.ERROR_TYPE_INVALID_STATE );
+        ModelXPage xpage = new ModelXPage( );
+
+        assertNotNull( xpage.getHomePage( request ) );
+        assertEquals( Boolean.TRUE, xpage._model.get( "invalid_state" ) );
+        assertNotNull( xpage._model.get( "retry_url" ) );
+        assertNull( xpage._model.get( MARK_ERROR ) );
+    }
 }
