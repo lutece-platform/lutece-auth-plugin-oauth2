@@ -396,7 +396,7 @@ public class CallbackHandler implements Serializable
         catch( TokenValidationException ex )
         {
             String strError = "Error retrieving token : " + ex.getMessage( );
-            _logger.error( strError, ex );
+            _logger.error( strError );
             handleError( request, response, strError );
         }
     }

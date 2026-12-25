@@ -280,7 +280,7 @@ public abstract class AbstractDataClient implements DataClient, Serializable
         }
         catch( HttpAccessException ex )
         {
-            _logger.error( "OAuth Login Error" + ex.getMessage( ), ex );
+            _logger.error( "OAuth2: the data server did not answer the request: {}", ex.getMessage( ) );
         }
 
         return strResponse;
