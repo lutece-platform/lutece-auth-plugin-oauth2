@@ -33,27 +33,114 @@
  */
 package fr.paris.lutece.plugins.oauth2.service;
 
+import java.io.IOException;
 import java.util.Map;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+
+import fr.paris.lutece.plugins.oauth2.jwt.TokenValidationException;
+import fr.paris.lutece.util.http.LogFacts;
+import fr.paris.lutece.util.httpaccess.HttpAccessException;
+import fr.paris.lutece.util.httpaccess.InvalidResponseStatus;
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.MalformedJwtException;
+import io.jsonwebtoken.UnsupportedJwtException;
+import io.jsonwebtoken.security.SignatureException;
+
+/**
+ * Utils for the logs of the plugin : they never hold a token, a secret, an answer of the provider or user data
+ */
 public class OauthUtils
 {
+    public static final String REASON_PROVIDER_STATUS = "PROVIDER_STATUS_";
+    public static final String REASON_PROVIDER_UNREACHABLE = "PROVIDER_UNREACHABLE";
+    public static final String REASON_PROVIDER_INVALID_JSON = "PROVIDER_INVALID_JSON";
+    public static final String REASON_TOKEN_EXPIRED = "TOKEN_EXPIRED";
+    public static final String REASON_TOKEN_SIGNATURE = "TOKEN_WRONG_SIGNATURE";
+    public static final String REASON_TOKEN_MALFORMED = "TOKEN_MALFORMED";
+    public static final String REASON_TOKEN_UNSUPPORTED = "TOKEN_UNSUPPORTED";
+    public static final String REASON_TOKEN_REFUSED = "TOKEN_REFUSED";
+    public static final String REASON_IO_ERROR = "IO_ERROR";
+    public static final String REASON_UNEXPECTED = "UNEXPECTED_ERROR";
 
     /**
-     * Utils to trace map content
+     * Gives the names of the parameters of a map, never their values
      * 
      * @param map
      *            The map
-     * @return The content
+     * @return The names
      */
     public static String traceMap( Map<String, String> map )
     {
-        StringBuilder sbTrace = new StringBuilder( );
+        return LogFacts.names( map.keySet( ) );
+    }
 
-        for ( Map.Entry entry : map.entrySet( ) )
+    /**
+     * Gives the reason of a failure as a code. The message of the exception is not used : it may quote the answer of the provider or the token.
+     * 
+     * @param throwable
+     *            The failure
+     * @return The reason code
+     */
+    public static String reason( Throwable throwable )
+    {
+        String strReason = REASON_UNEXPECTED;
+        // the deepest exception that is known gives the most precise reason
+        for ( Throwable t = throwable; t != null; t = t.getCause( ) )
         {
-            sbTrace.append( entry.getKey( ) ).append( ":[" ).append( entry.getValue( ) ).append( "]\n" );
+            String strKnown = knownReason( t );
+            strReason = strKnown != null ? strKnown : strReason;
         }
+        return strReason;
+    }
 
-        return sbTrace.toString( );
+    /**
+     * Gives the reason of one exception, without its cause
+     * 
+     * @param t
+     *            The exception
+     * @return The reason code, null if the exception is not known
+     */
+    private static String knownReason( Throwable t )
+    {
+        if ( t instanceof TokenValidationException )
+        {
+            String strReason = ( (TokenValidationException) t ).getReason( );
+            return strReason != null || t.getCause( ) != null ? strReason : REASON_TOKEN_REFUSED;
+        }
+        if ( t instanceof InvalidResponseStatus )
+        {
+            return REASON_PROVIDER_STATUS + ( (InvalidResponseStatus) t ).getResponseStatus( );
+        }
+        if ( t instanceof HttpAccessException )
+        {
+            return REASON_PROVIDER_UNREACHABLE;
+        }
+        if ( t instanceof JsonProcessingException )
+        {
+            return REASON_PROVIDER_INVALID_JSON;
+        }
+        if ( t instanceof ExpiredJwtException )
+        {
+            return REASON_TOKEN_EXPIRED;
+        }
+        if ( t instanceof SignatureException )
+        {
+            return REASON_TOKEN_SIGNATURE;
+        }
+        if ( t instanceof MalformedJwtException || t instanceof IllegalArgumentException )
+        {
+            return REASON_TOKEN_MALFORMED;
+        }
+        if ( t instanceof UnsupportedJwtException )
+        {
+            return REASON_TOKEN_UNSUPPORTED;
+        }
+        if ( t instanceof JwtException )
+        {
+            return REASON_TOKEN_REFUSED;
+        }
+        return t instanceof IOException && t.getCause( ) == null ? REASON_IO_ERROR : null;
     }
 }

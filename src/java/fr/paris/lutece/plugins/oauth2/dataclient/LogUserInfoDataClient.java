@@ -41,6 +41,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import fr.paris.lutece.plugins.oauth2.business.Token;
+import fr.paris.lutece.util.http.LogFacts;
 
 /**
  * UserInfoDataClient
@@ -70,7 +71,7 @@ public class LogUserInfoDataClient extends AbstractDataClient
     {
 
         String strData = getData( token );
-        _logger.debug( "UserInfo retrieved  after Authentication " + strData );
+        _logger.debug( "User info retrieved after the authentication: {}", ( ) -> LogFacts.length( strData ) );
 
         if ( strData == null )
         {
@@ -93,7 +94,7 @@ public class LogUserInfoDataClient extends AbstractDataClient
         }
         catch( IOException e )
         {
-            _logger.error( "Error during flush response " + e );
+            _logger.error( "Error during flush response: {}", e.getClass( ).getSimpleName( ) );
         }
 
     }

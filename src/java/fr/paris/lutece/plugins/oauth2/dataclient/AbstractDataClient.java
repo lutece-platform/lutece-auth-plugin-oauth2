@@ -38,11 +38,13 @@ import fr.paris.lutece.plugins.oauth2.service.BearerTokenAuthenticator;
 import fr.paris.lutece.plugins.oauth2.web.Constants;
 import fr.paris.lutece.portal.service.util.AppPathService;
 import fr.paris.lutece.portal.service.util.AppPropertiesService;
+import fr.paris.lutece.util.http.LogFacts;
 import fr.paris.lutece.util.http.SecurityUtil;
 import fr.paris.lutece.util.httpaccess.HttpAccess;
 import fr.paris.lutece.util.httpaccess.HttpAccessException;
 import fr.paris.lutece.util.signrequest.RequestAuthenticator;
 import fr.paris.lutece.util.url.UrlItem;
+import fr.paris.lutece.plugins.oauth2.service.OauthUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
@@ -276,11 +278,11 @@ public abstract class AbstractDataClient implements DataClient, Serializable
         {
             RequestAuthenticator authenticator = new BearerTokenAuthenticator( token.getAccessToken( ) );
             strResponse = httpAccess.doGet( strUrl, authenticator, null );
-            _logger.debug( "Oauth2 response : " + strResponse );
+            _logger.debug( "The data server answered, body {}", LogFacts.length( strResponse ) );
         }
         catch( HttpAccessException ex )
         {
-            _logger.error( "OAuth2: the data server did not answer the request: {}", ex.getMessage( ) );
+            _logger.error( "OAuth2: the data server did not answer the request: {}", OauthUtils.reason( ex ) );
         }
 
         return strResponse;

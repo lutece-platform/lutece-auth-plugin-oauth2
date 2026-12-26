@@ -76,6 +76,8 @@ public final class Constants
     public static final String PROPERTY_ERROR_PAGE = "oauth2.error.page";
 
     public static final String ERROR_TYPE_RETRIEVING_AUTHORIZATION_CODE = "ERROR_RETRIEVING_AN_AUTHORIZATION_CODE";
+    /** Followed by a reason code of OauthUtils */
+    public static final String ERROR_TYPE_RETRIEVING_TOKEN = "ERROR_RETRIEVING_TOKEN_";
     public static final String ERROR_TYPE_INVALID_STATE = "ERROR_INVALID_STATE";
     public static final String ERROR_TYPE_UNKNOWN_DATA_CLIENT = "ERROR_UNKNOWN_DATA_CLIENT";
     public static final String CALL_BACK_SERVLET_URI = "servlet/plugins/oauth2/callback";

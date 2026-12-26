@@ -55,6 +55,7 @@ import fr.paris.lutece.plugins.oauth2.jwt.TokenValidationException;
 import fr.paris.lutece.plugins.oauth2.web.Constants;
 import fr.paris.lutece.util.httpaccess.HttpAccess;
 import fr.paris.lutece.util.httpaccess.HttpAccessException;
+import fr.paris.lutece.util.http.LogFacts;
 
 /**
  * TokenService
@@ -153,11 +154,11 @@ public class TokenService
         HttpAccess httpAccess = new HttpAccess( );
         String strUrl = authServerConf.getTokenEndpointUri( );
 
-        _logger.debug( "Posted URL : " + strUrl + "\nParameters :\n" + OauthUtils.traceMap( mapParameters ) );
+        _logger.debug( "Get token: POST {} parameters: {}", ( ) -> LogFacts.pathWithoutQuery( strUrl ), ( ) -> OauthUtils.traceMap( mapParameters ) );
 
         Instant tokenCreationTime = Instant.now( ); // record the creation time before the request to account for the round trip time
         String strResponse = httpAccess.doPost( strUrl, mapParameters );
-        _logger.debug( "Oauth2 response : " + strResponse );
+        _logger.debug( "Get token: the provider answered, body {}", ( ) -> LogFacts.length( strResponse ) );
 
         if ( !StringUtils.isEmpty( strResponse ) )
         {
@@ -210,7 +211,7 @@ public class TokenService
         HttpAccess httpAccess = new HttpAccess( );
         String strUrl = authServerConf.getTokenEndpointUri( );
 
-        _logger.debug( "Validate Refresh Token : call URL  " + strUrl + "\nParameters :\n" + OauthUtils.traceMap( mapParameters ) );
+        _logger.debug( "Validate refresh token: POST {} parameters: {}", ( ) -> LogFacts.pathWithoutQuery( strUrl ), ( ) -> OauthUtils.traceMap( mapParameters ) );
 
         try
         {
@@ -222,7 +223,7 @@ public class TokenService
         }
         catch( HttpAccessException e )
         {
-
+            _logger.debug( "The provider refused the refresh token: {}", ( ) -> OauthUtils.reason( e ) );
         }
 
         return false;
@@ -272,7 +273,7 @@ public class TokenService
         HttpAccess httpAccess = new HttpAccess( );
         String strUrl = authServerConf.getTokenEndpointUri( );
 
-        _logger.debug( "Get Token By Refresh Token : call URL  " + strUrl + "\nParameters :\n" + OauthUtils.traceMap( mapParameters ) );
+        _logger.debug( "Get token by refresh token: POST {} parameters: {}", ( ) -> LogFacts.pathWithoutQuery( strUrl ), ( ) -> OauthUtils.traceMap( mapParameters ) );
 
         try
         {
@@ -285,17 +286,15 @@ public class TokenService
         }
         catch( IOException e )
         {
-            // TODO Auto-generated catch block
-            _logger.error( "Error getting new Token using refresh token", e );
+            _logger.error( "Error getting a new token with the refresh token: {} ({})", OauthUtils.reason( e ), e.getClass( ).getSimpleName( ) );
         }
         catch( TokenValidationException e )
         {
-            // TODO Auto-generated catch block
-            _logger.error( "Error getting new Token using refresh token", e );
+            _logger.error( "Error getting a new token with the refresh token: {} ({})", OauthUtils.reason( e ), e.getClass( ).getSimpleName( ) );
         }
         catch( HttpAccessException e )
         {
-
+            _logger.debug( "The provider refused the refresh token: {}", ( ) -> OauthUtils.reason( e ) );
         }
 
         return newToken;

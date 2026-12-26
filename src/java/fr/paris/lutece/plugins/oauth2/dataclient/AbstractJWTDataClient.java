@@ -46,6 +46,8 @@ import fr.paris.lutece.plugins.oauth2.service.BearerTokenAuthenticator;
 import fr.paris.lutece.util.httpaccess.HttpAccess;
 import fr.paris.lutece.util.httpaccess.HttpAccessException;
 import fr.paris.lutece.util.signrequest.RequestAuthenticator;
+import fr.paris.lutece.util.http.LogFacts;
+import fr.paris.lutece.plugins.oauth2.service.OauthUtils;
 
 /**
  * 
@@ -136,11 +138,11 @@ public abstract class AbstractJWTDataClient extends AbstractDataClient
                 strResponse = _jWTParser.parseJWT( strResponse, _authClientConf, _authServerConf );
             }
             
-            _logger.debug( "Oauth2 response : " + strResponse );
+            _logger.debug( "The data server answered, body {}", LogFacts.length( strResponse ) );
         }
         catch( HttpAccessException | TokenValidationException ex )
         {
-            _logger.error( "OAuth Login Error" + ex.getMessage( ), ex );
+            _logger.error( "OAuth2: the user data can not be read: {} ({})", OauthUtils.reason( ex ), ex.getClass( ).getSimpleName( ) );
         }
 
         return strResponse;

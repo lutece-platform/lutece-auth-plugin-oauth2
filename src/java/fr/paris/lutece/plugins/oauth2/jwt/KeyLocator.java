@@ -51,6 +51,7 @@ import fr.paris.lutece.plugins.oauth2.web.Constants;
 import fr.paris.lutece.portal.service.util.AppException;
 import fr.paris.lutece.util.httpaccess.HttpAccess;
 import fr.paris.lutece.util.httpaccess.HttpAccessException;
+import fr.paris.lutece.plugins.oauth2.service.OauthUtils;
 import io.jsonwebtoken.JwsHeader;
 import io.jsonwebtoken.LocatorAdapter;
 import io.jsonwebtoken.security.Jwk;
@@ -94,7 +95,8 @@ public class KeyLocator extends LocatorAdapter<Key> implements Serializable
         }
         catch( HttpAccessException e )
         {
-            throw new AppException( e.getMessage( ), e );
+            // without the cause : its message holds the answer of the server
+            throw new AppException( "The JWKS could not be read: " + OauthUtils.reason( e ) );
         }
     }
 
@@ -123,13 +125,13 @@ public class KeyLocator extends LocatorAdapter<Key> implements Serializable
                 }
                 catch( RuntimeException ex )
                 {
-                    _logger.warn( "A key of the JWKS {} is skipped: {}", _strJwksEndpointUri, ex.getMessage( ) );
+                    _logger.warn( "A key of the JWKS {} is skipped: {}", _strJwksEndpointUri, ex.getClass( ).getSimpleName( ) );
                 }
             }
         }
         catch( JsonProcessingException ex )
         {
-            _logger.error( "The JWKS {} is not valid JSON: {}", _strJwksEndpointUri, ex.getMessage( ) );
+            _logger.error( "The JWKS {} is not valid JSON: {}", _strJwksEndpointUri, ex.getClass( ).getSimpleName( ) );
         }
 
         return listKeys;

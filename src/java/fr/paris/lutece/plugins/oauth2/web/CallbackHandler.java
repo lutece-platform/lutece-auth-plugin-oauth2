@@ -64,9 +64,11 @@ import fr.paris.lutece.plugins.oauth2.service.TokenService;
 import fr.paris.lutece.portal.service.util.AppLogService;
 import fr.paris.lutece.portal.service.util.AppPathService;
 import fr.paris.lutece.portal.service.util.AppPropertiesService;
+import fr.paris.lutece.util.http.LogFacts;
 import fr.paris.lutece.util.http.SecurityUtil;
 import fr.paris.lutece.util.httpaccess.HttpAccessException;
 import fr.paris.lutece.util.url.UrlItem;
+import fr.paris.lutece.plugins.oauth2.service.OauthUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -346,13 +348,13 @@ public class CallbackHandler implements Serializable
             }
 
             String strUrl = url.getUrl( );
-            _logger.debug( "OAuth request : " + strUrl );
+            _logger.debug( "OAuth2 authorization request: {}, state {}, nonce {}, PKCE {}", ( ) -> LogFacts.pathWithoutQuery( strUrl ),
+                    ( ) -> LogFacts.fingerprint( pending.getState( ) ), ( ) -> LogFacts.fingerprint( pending.getNonce( ) ), ( ) -> pending.getCodeVerifier( ) != null );
             response.sendRedirect( strUrl );
         }
         catch( IOException ex )
         {
-            String strError = "Error retrieving an authorization code : " + ex.getMessage( );
-            _logger.error( strError, ex );
+            _logger.error( "Error retrieving an authorization code: {} ({})", OauthUtils.reason( ex ), ex.getClass( ).getSimpleName( ) );
             handleError( request, response, Constants.ERROR_TYPE_RETRIEVING_AUTHORIZATION_CODE );
         }
     }
@@ -381,23 +383,12 @@ public class CallbackHandler implements Serializable
             Token token = getToken( strRedirectUri, strCode, session, pending );
             dataClient.handleToken( token, request, response );
         }
-        catch( IOException ex )
+        catch( IOException | HttpAccessException | TokenValidationException ex )
         {
-            String strError = "Error retrieving token : " + ex.getMessage( );
-            _logger.error( strError, ex );
-            handleError( request, response, strError );
-        }
-        catch( HttpAccessException ex )
-        {
-            String strError = "Error retrieving token : " + ex.getMessage( );
-            _logger.error( strError, ex );
-            handleError( request, response, strError );
-        }
-        catch( TokenValidationException ex )
-        {
-            String strError = "Error retrieving token : " + ex.getMessage( );
-            _logger.error( strError );
-            handleError( request, response, strError );
+            // the message of the exception may hold the answer of the provider : neither in the log, nor in the URL of the error page
+            String strReason = OauthUtils.reason( ex );
+            _logger.error( "Error retrieving the token: {} ({})", strReason, ex.getClass( ).getSimpleName( ) );
+            handleError( request, response, Constants.ERROR_TYPE_RETRIEVING_TOKEN + strReason );
         }
     }
 
@@ -654,7 +645,7 @@ public class CallbackHandler implements Serializable
 	                 }
 	                 catch( UnsupportedEncodingException e )
 	                 {
-	                     _logger.error( "error during urlEncode of param" + strParamValue, e );
+	                     _logger.error( "error during urlEncode of param {}", strParamCode, e );
 	                 }
 	                 url.addParameter( strParamCode, strParamValue );
         		}
@@ -681,7 +672,7 @@ public class CallbackHandler implements Serializable
             }
             catch( UnsupportedEncodingException e )
             {
-                _logger.error( "error during urlEncode of param " +Constants.PARAMETER_BACK_PROMPT_URL  + strBackPromptUrl, e );
+                _logger.error( "error during urlEncode of param {}", Constants.PARAMETER_BACK_PROMPT_URL, e );
             }
           
         }
@@ -733,7 +724,7 @@ public class CallbackHandler implements Serializable
 			
 			} catch (UnsupportedEncodingException e) {
 				_logger.error(
-						"error during urlEncode of param " + Constants.PARAMETER_BACK_PROMPT_URL + strBackPromptUrl, e);
+						"error during urlEncode of param {}", Constants.PARAMETER_BACK_PROMPT_URL, e);
 			}
         	
         }

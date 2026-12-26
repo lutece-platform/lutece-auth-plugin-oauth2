@@ -40,6 +40,8 @@ public class TokenValidationException extends Exception
 {
     private static final long serialVersionUID = 1L;
 
+    private String _strReason;
+
     /**
      * Constructor
      * 
@@ -62,5 +64,28 @@ public class TokenValidationException extends Exception
     public TokenValidationException( String strMessage, Throwable throwable )
     {
         super( strMessage, throwable );
+    }
+
+    /**
+     * Gives the exception a reason code, the only part of it that is logged
+     * 
+     * @param strReason
+     *            The reason code
+     * @return This exception
+     */
+    public TokenValidationException withReason( String strReason )
+    {
+        _strReason = strReason;
+        return this;
+    }
+
+    /**
+     * Returns the reason code
+     * 
+     * @return The reason code, null if there is none
+     */
+    public String getReason( )
+    {
+        return _strReason;
     }
 }

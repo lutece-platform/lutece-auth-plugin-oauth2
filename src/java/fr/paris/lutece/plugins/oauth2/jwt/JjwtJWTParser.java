@@ -123,7 +123,7 @@ public class JjwtJWTParser implements JWTParser, Serializable
             idToken.setIdProvider( (String) claims.get( Constants.CLAIM_IDP ) );
             idToken.setAcr( (String) claims.get( Constants.CLAIM_ACR ) );
 
-            _logger.debug( "ID Token retrieved by JJWT parser implementation : " + idToken );
+            _logger.debug( "ID Token retrieved by JJWT parser implementation : {}", idToken );
 
             token.setIdToken( idToken );
         }
@@ -167,12 +167,12 @@ public class JjwtJWTParser implements JWTParser, Serializable
 
         if ( strNonce == null )
         {
-            throw new TokenValidationException( "The token doesn't contains the nonce info." );
+            throw new TokenValidationException( "The token doesn't contains the nonce info." ).withReason( "NONCE_ABSENT" );
         }
 
         if ( !strNonce.equals( strStoredNonce ) )
         {
-            throw new TokenValidationException( "The nonce info has not the value expected." );
+            throw new TokenValidationException( "The nonce info has not the value expected." ).withReason( "NONCE_MISMATCH" );
         }
 
         return strNonce;
@@ -239,7 +239,7 @@ public class JjwtJWTParser implements JWTParser, Serializable
         if ( StringUtils.isEmpty( strSecret ) )
         {
             _logger.error( "OAuth2 id_token validation: no client secret to verify the HMAC signature (no JWKS endpoint configured)" );
-            throw new TokenValidationException( "No client secret to verify the id_token" );
+            throw new TokenValidationException( "No client secret to verify the id_token" ).withReason( "CLIENT_SECRET_ABSENT" );
         }
 
         byte [ ] secret = strSecret.getBytes( StandardCharsets.UTF_8 );
@@ -252,7 +252,7 @@ public class JjwtJWTParser implements JWTParser, Serializable
         {
             _logger.error( "OAuth2 id_token validation: the client secret is {} bytes, too short for an HMAC signature (HS256 needs at least 32 bytes, HS384 48, HS512 64): {}",
                     secret.length, ex.getMessage( ) );
-            throw new TokenValidationException( "Client secret too short for the HMAC verification of the id_token", ex );
+            throw new TokenValidationException( "Client secret too short for the HMAC verification of the id_token", ex ).withReason( "CLIENT_SECRET_TOO_SHORT" );
         }
     }
 
@@ -292,7 +292,8 @@ public class JjwtJWTParser implements JWTParser, Serializable
             Jws<Claims> jws = parser.parse( strCompactJwt ).accept( Jws.CLAIMS );
             if ( !serverConfig.getIDTokenSignatureAlgorithmNames( ).contains( jws.getHeader( ).getAlgorithm( ) ) )
             {
-                throw new TokenValidationException( "Expected alg is one of <" + serverConfig.getIDTokenSignatureAlgorithmNames( ) + "> but got <" + jws.getHeader( ).getAlgorithm( ) + ">" );
+                throw new TokenValidationException( "Expected alg is one of <" + serverConfig.getIDTokenSignatureAlgorithmNames( ) + "> but got <" + jws.getHeader( ).getAlgorithm( ) + ">" )
+                        .withReason( "TOKEN_ALGORITHM_REFUSED" );
             }
             claims = jws.getPayload( );
         }

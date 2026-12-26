@@ -36,6 +36,8 @@ package fr.paris.lutece.plugins.oauth2.business;
 import java.io.Serializable;
 import java.util.Set;
 
+import fr.paris.lutece.util.http.LogFacts;
+
 /**
  * IDToken : informations provided by a JWT (Json Web Token)
  */
@@ -226,11 +228,8 @@ public class IDToken implements Serializable
     @Override
     public String toString( )
     {
-        StringBuilder sbToken = new StringBuilder( );
-        sbToken.append( "Token ID infos : \n  aud : " ).append( _strAudience ).append( "\n  exp : " ).append( _strExpiration ).append( "\n  iat : " )
-                .append( _strIssueAt ).append( "\n  iss : " ).append( _strIssuer ).append( "\n  sub : " ).append( _strSubject ).append( "\n  idp : " )
-                .append( _strIdProvider ).append( "\n  nonce : " ).append( _strNonce ).append( "\n  acr : " ).append( _strAcr ).append( "\n\n" );
-
-        return sbToken.toString( );
+        // Never the subject (the user) nor the nonce : this text ends in the logs
+        return "IDToken [aud: " + _strAudience + ", iss: " + _strIssuer + ", exp: " + _strExpiration + ", iat: " + _strIssueAt + ", idp: " + _strIdProvider
+                + ", acr: " + _strAcr + ", sub: " + LogFacts.presence( _strSubject ) + ", nonce: " + LogFacts.fingerprint( _strNonce ) + "]";
     }
 }

@@ -38,6 +38,8 @@ import java.time.Instant;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import fr.paris.lutece.util.http.LogFacts;
+
 /**
  * Token
  */
@@ -233,12 +235,10 @@ public class Token implements Serializable
     @Override
     public String toString( )
     {
-        StringBuilder sbToken = new StringBuilder( );
-        sbToken.append( "Token infos : \n  access_token : " ).append( _strAccessToken ).append( "\n  expires_in : " ).append( _nExpiresIn )
-                .append( "\n  token_type : " ).append( _strTokenType ).append( "\n  id_token : " ).append( _strIdToken )
-                .append( "\n creation time: " ).append( _creationTime ).append( "\n\n" );
-
-        return sbToken.toString( );
+        // Never the tokens themselves : this text ends in the logs
+        return "Token [token_type: " + _strTokenType + ", expires_in: " + _nExpiresIn + ", creation time: " + _creationTime + ", access_token: "
+                + LogFacts.length( _strAccessToken ) + ", id_token: " + LogFacts.length( _strIdToken ) + ", refresh_token: "
+                + LogFacts.length( _strRefreshToken ) + "]";
     }
 
 }
