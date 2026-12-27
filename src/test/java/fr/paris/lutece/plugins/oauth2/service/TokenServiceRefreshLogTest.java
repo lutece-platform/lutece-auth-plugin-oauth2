@@ -96,30 +96,60 @@ public class TokenServiceRefreshLogTest
     }
 
     /**
-     * An expired or revoked token writes nothing at the usual level
+     * An expired or revoked token writes nothing at the usual level, whatever the status the provider gives it
      */
     @Test
-    void testRefusalIsNotAnError( )
+    void testRefusedTokenIsNotAnError( )
     {
-        TokenService.refreshFailed( new InvalidResponseStatus( CANARY, 400, CANARY, null ) );
-        TokenService.refreshFailed( new InvalidResponseStatus( CANARY, 401, CANARY, null ) );
+        TokenService.refreshFailed( refusal( 400, "{\"error\":\"invalid_grant\",\"error_description\":\"" + CANARY + "\"}" ) );
+        TokenService.refreshFailed( refusal( 401, "{\"error\":\"invalid_grant\"}" ) );
+        TokenService.refreshFailed( refusal( 400, CANARY ) );
+        TokenService.refreshFailed( refusal( 400, "{\"error\":\"" + CANARY + "\"}" ) );
         assertTrue( _listEvents.isEmpty( ) );
     }
 
     /**
-     * A provider that does not answer, or answers an error of its own, is written once
+     * A refused client is a wrong configuration, with the status 400 or 401: written once for each, with the error of the RFC and nothing else of the answer
      */
     @Test
-    void testOutageIsWrittenOnce( )
+    void testRefusedClientIsAnError( )
+    {
+        for ( int i = 0; i < 3; i++ )
+        {
+            TokenService.refreshFailed( refusal( 400, "{\"error\":\"invalid_client\",\"error_description\":\"" + CANARY + "\"}" ) );
+            TokenService.refreshFailed( refusal( 401, CANARY ) );
+        }
+
+        assertEquals( 2, _listEvents.size( ) );
+        assertLine( 0, Level.ERROR, "status 400, invalid_client" );
+        assertLine( 1, Level.ERROR, "status 401" );
+    }
+
+    /**
+     * A provider that does not answer is written once, a refusal is not hidden by the outage before it
+     */
+    @Test
+    void testOutageThenRefusalThenReturn( )
     {
         TokenService.refreshFailed( new HttpAccessException( CANARY, new ConnectException( CANARY ) ) );
         TokenService.refreshFailed( new HttpAccessException( CANARY, new ConnectException( CANARY ) ) );
-        TokenService.refreshFailed( new InvalidResponseStatus( CANARY, 503, CANARY, null ) );
-        assertEquals( 2, _listEvents.size( ) );
-        assertLine( 0, Level.ERROR, "the refresh token can not be used" );
-        assertLine( 1, Level.ERROR, "503" );
+        assertEquals( 1, _listEvents.size( ) );
+        assertLine( 0, Level.ERROR, "can not be reached" );
+
+        TokenService.refreshFailed( refusal( 401, null ) );
+        assertEquals( 3, _listEvents.size( ) );
+        assertLine( 1, Level.INFO, "after 2 failed call(s)" );
+        assertLine( 2, Level.ERROR, "status 401" );
+
+        TokenService.refreshFailed( refusal( 400, "{\"error\":\"invalid_grant\"}" ) );
+        assertEquals( 4, _listEvents.size( ) );
+        assertLine( 3, Level.INFO, "after 1 failed call(s)" );
     }
 
+    private static InvalidResponseStatus refusal( int nStatus, String strBody )
+    {
+        return new InvalidResponseStatus( CANARY, nStatus, strBody, null );
+    }
 
     private void assertLine( int nIndex, Level level, String strFragment )
     {

@@ -36,6 +36,7 @@ package fr.paris.lutece.plugins.oauth2.service;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -46,6 +47,9 @@ import jakarta.servlet.http.HttpSession;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import fr.paris.lutece.plugins.oauth2.business.AuthClientConf;
 import fr.paris.lutece.plugins.oauth2.business.AuthServerConf;
@@ -75,8 +79,17 @@ public class TokenService
 
    private static final Logger _logger = LogManager.getLogger(Constants.LOGGER_OAUTH2);
     private static final RepeatedErrorLog REPEATED_ERRORS = new RepeatedErrorLog( _logger );
-    private static final String KEY_REFRESH = "oauth2.refreshToken";
-    private static final int HTTP_SERVER_ERROR = 500;
+    private static final String KEY_REFRESH = "oauth2.refreshToken.";
+    private static final String KEY_OUTAGE = KEY_REFRESH + "outage";
+    private static final Set<String> CURRENT_KEYS = ConcurrentHashMap.newKeySet( );
+    private static final ObjectMapper MAPPER = new ObjectMapper( );
+
+    // Errors of the token endpoint (RFC 6749, section 5.2)
+    private static final String FIELD_ERROR = "error";
+    private static final String ERROR_INVALID_GRANT = "invalid_grant";
+    private static final Set<String> CONFIGURATION_ERRORS = Set.of( "invalid_client", "unauthorized_client", "unsupported_grant_type", "invalid_scope", "invalid_request" );
+    private static final int HTTP_BAD_REQUEST = 400;
+    private static final Set<Integer> GATEWAY_STATUS = Set.of( 502, 503, 504 );
 
     private static final String BEAN_AUTH_CLIENT_CONF = "oauth2.client";
     private static final String BEAN_AUTH_SERVER_CONF = "oauth2.server";
@@ -221,7 +234,7 @@ public class TokenService
         try
         {
             String strResponse = httpAccess.doPost( strUrl, mapParameters, null, null, mapResponseHeader );
-            REPEATED_ERRORS.end( KEY_REFRESH );
+            refreshAnswered( );
             if ( !strResponse.contains( "\"error\"" ) )
             {
                 return true;
@@ -285,7 +298,7 @@ public class TokenService
         {
             Instant tokenCreationTime = Instant.now( ); // record the creation time before the request to account for the round trip time
             String strResponse = httpAccess.doPost( strUrl, mapParameters, null, null, mapResponseHeader );
-            REPEATED_ERRORS.end( KEY_REFRESH );
+            refreshAnswered( );
             if ( !StringUtils.isEmpty( strResponse ) && !strResponse.contains( "\"error\"" ) )
             {
                 newToken = parse( strResponse, tokenCreationTime, clientConfig, authServerConf, null, null );
@@ -308,22 +321,80 @@ public class TokenService
     }
 
     /**
-     * Logs the failure of the use of a refresh token. A refusal (expired or revoked token) is the usual life of a session, whereas a provider that does not
-     * answer, or answers an error of its own, is a condition to follow.
+     * Logs the failure of the use of a refresh token. An expired or revoked token (invalid_grant) is the usual life of a session. A provider that does not
+     * answer, or that refuses the client or the request, is a condition to follow: a wrong secret may come as a status 400 or 401. Only the status and the
+     * errors defined by the RFC 6749 are written, never the answer of the provider.
      *
      * @param e
      *            the failure
      */
     static void refreshFailed( HttpAccessException e )
     {
-        if ( e instanceof InvalidResponseStatus && ( (InvalidResponseStatus) e ).getResponseStatus( ) < HTTP_SERVER_ERROR )
+        int nStatus = e instanceof InvalidResponseStatus ? ( (InvalidResponseStatus) e ).getResponseStatus( ) : 0;
+        String strError = nStatus > 0 ? getError( ( (InvalidResponseStatus) e ).getResponseBody( ) ) : StringUtils.EMPTY;
+
+        if ( ERROR_INVALID_GRANT.equals( strError ) || ( nStatus == HTTP_BAD_REQUEST && !CONFIGURATION_ERRORS.contains( strError ) ) )
         {
-            REPEATED_ERRORS.end( KEY_REFRESH );
+            refreshAnswered( );
             _logger.debug( "The provider refused the refresh token: {}", ( ) -> OauthUtils.reason( e ) );
+            return;
         }
-        else
+
+        boolean bOutage = nStatus == 0 || GATEWAY_STATUS.contains( nStatus );
+        String strReason = nStatus > 0 ? "status " + nStatus : RepeatedErrorLog.describe( e );
+
+        if ( CONFIGURATION_ERRORS.contains( strError ) )
         {
-            REPEATED_ERRORS.errorWithoutException( KEY_REFRESH, "OAuth2: the refresh token can not be used: " + OauthUtils.reason( e ), e );
+            strReason += ", " + strError;
+        }
+
+        if ( !bOutage )
+        {
+            endRefreshFailures( KEY_OUTAGE );
+        }
+
+        String strKey = bOutage ? KEY_OUTAGE : KEY_REFRESH + strReason;
+        CURRENT_KEYS.add( strKey );
+        REPEATED_ERRORS.errorWithoutException( strKey, bOutage ? "OAuth2: the provider can not be reached to use a refresh token (" + strReason + ")"
+                : "OAuth2: the provider refused the use of a refresh token (" + strReason + "). Check the identifier and the secret of the client, and the URL.", e );
+    }
+
+    /**
+     * Tells that the provider accepts the client: the failures are over
+     */
+    private static void refreshAnswered( )
+    {
+        endRefreshFailures( KEY_REFRESH );
+    }
+
+    private static void endRefreshFailures( String strPrefix )
+    {
+        long lCount = 0;
+
+        for ( String strKey : CURRENT_KEYS )
+        {
+            if ( strKey.startsWith( strPrefix ) && CURRENT_KEYS.remove( strKey ) )
+            {
+                lCount += REPEATED_ERRORS.end( strKey );
+            }
+        }
+
+        if ( lCount > 0 )
+        {
+            _logger.info( "OAuth2: the provider answers again to the use of a refresh token, after {} failed call(s) on this instance", lCount );
+        }
+    }
+
+    private static String getError( String strBody )
+    {
+        try
+        {
+            return StringUtils.isBlank( strBody ) ? StringUtils.EMPTY : MAPPER.readTree( strBody ).path( FIELD_ERROR ).asText( );
+        }
+        catch( JsonProcessingException e )
+        {
+            // not the answer of a token endpoint: the status tells the failure
+            return StringUtils.EMPTY;
         }
     }
 
