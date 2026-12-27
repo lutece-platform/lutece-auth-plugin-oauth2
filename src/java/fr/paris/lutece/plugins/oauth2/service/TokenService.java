@@ -53,8 +53,10 @@ import fr.paris.lutece.plugins.oauth2.business.Token;
 import fr.paris.lutece.plugins.oauth2.jwt.JWTParser;
 import fr.paris.lutece.plugins.oauth2.jwt.TokenValidationException;
 import fr.paris.lutece.plugins.oauth2.web.Constants;
+import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
 import fr.paris.lutece.util.httpaccess.HttpAccess;
 import fr.paris.lutece.util.httpaccess.HttpAccessException;
+import fr.paris.lutece.util.httpaccess.InvalidResponseStatus;
 import fr.paris.lutece.util.http.LogFacts;
 
 /**
@@ -72,6 +74,9 @@ public class TokenService
     private AuthServerConf _defaultauthServerConfig;
 
    private static final Logger _logger = LogManager.getLogger(Constants.LOGGER_OAUTH2);
+    private static final RepeatedErrorLog REPEATED_ERRORS = new RepeatedErrorLog( _logger );
+    private static final String KEY_REFRESH = "oauth2.refreshToken";
+    private static final int HTTP_SERVER_ERROR = 500;
 
     private static final String BEAN_AUTH_CLIENT_CONF = "oauth2.client";
     private static final String BEAN_AUTH_SERVER_CONF = "oauth2.server";
@@ -216,6 +221,7 @@ public class TokenService
         try
         {
             String strResponse = httpAccess.doPost( strUrl, mapParameters, null, null, mapResponseHeader );
+            REPEATED_ERRORS.end( KEY_REFRESH );
             if ( !strResponse.contains( "\"error\"" ) )
             {
                 return true;
@@ -223,7 +229,7 @@ public class TokenService
         }
         catch( HttpAccessException e )
         {
-            _logger.debug( "The provider refused the refresh token: {}", ( ) -> OauthUtils.reason( e ) );
+            refreshFailed( e );
         }
 
         return false;
@@ -279,6 +285,7 @@ public class TokenService
         {
             Instant tokenCreationTime = Instant.now( ); // record the creation time before the request to account for the round trip time
             String strResponse = httpAccess.doPost( strUrl, mapParameters, null, null, mapResponseHeader );
+            REPEATED_ERRORS.end( KEY_REFRESH );
             if ( !StringUtils.isEmpty( strResponse ) && !strResponse.contains( "\"error\"" ) )
             {
                 newToken = parse( strResponse, tokenCreationTime, clientConfig, authServerConf, null, null );
@@ -294,10 +301,30 @@ public class TokenService
         }
         catch( HttpAccessException e )
         {
-            _logger.debug( "The provider refused the refresh token: {}", ( ) -> OauthUtils.reason( e ) );
+            refreshFailed( e );
         }
 
         return newToken;
+    }
+
+    /**
+     * Logs the failure of the use of a refresh token. A refusal (expired or revoked token) is the usual life of a session, whereas a provider that does not
+     * answer, or answers an error of its own, is a condition to follow.
+     *
+     * @param e
+     *            the failure
+     */
+    static void refreshFailed( HttpAccessException e )
+    {
+        if ( e instanceof InvalidResponseStatus && ( (InvalidResponseStatus) e ).getResponseStatus( ) < HTTP_SERVER_ERROR )
+        {
+            REPEATED_ERRORS.end( KEY_REFRESH );
+            _logger.debug( "The provider refused the refresh token: {}", ( ) -> OauthUtils.reason( e ) );
+        }
+        else
+        {
+            REPEATED_ERRORS.errorWithoutException( KEY_REFRESH, "OAuth2: the refresh token can not be used: " + OauthUtils.reason( e ), e );
+        }
     }
 
     /**
