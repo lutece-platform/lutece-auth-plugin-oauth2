@@ -299,7 +299,7 @@ public abstract class AbstractDataClient implements DataClient, Serializable
         }
         catch( IOException ex )
         {
-            _logger.error( "Error redirecting to the error page : " + ex.getMessage( ), ex );
+            _logger.debug( "OAuth2: the redirect to the error page was not sent to the visitor", ex );
         }
     }
 

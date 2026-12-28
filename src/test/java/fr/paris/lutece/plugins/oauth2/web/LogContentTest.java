@@ -213,7 +213,7 @@ public class LogContentTest extends LuteceTestCase
 
         _appender = new ListAppender( );
         _appender.start( );
-        for ( String strLogger : List.of( Constants.LOGGER_OAUTH2, "lutece.httpaccess", "lutece.application", "lutece.error", "lutece.debug" ) )
+        for ( String strLogger : List.of( Constants.LOGGER_OAUTH2, "lutece.httpaccess", "fr.paris.lutece", "lutece.application", "lutece.error", "lutece.debug" ) )
         {
             Logger logger = (Logger) LogManager.getLogger( strLogger );
             _mapLevels.put( logger, logger.getLevel( ) );

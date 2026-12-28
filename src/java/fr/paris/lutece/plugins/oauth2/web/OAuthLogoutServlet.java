@@ -34,7 +34,8 @@
 package fr.paris.lutece.plugins.oauth2.web;
 
 import fr.paris.lutece.plugins.oauth2.service.CallbackHandlerService;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.util.http.SecurityUtil;
 
 import java.io.IOException;
@@ -54,6 +55,7 @@ import jakarta.servlet.http.HttpServletResponse;
 @ApplicationScoped
 public class OAuthLogoutServlet extends HttpServlet
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
     private static final long serialVersionUID = 1L;
      @Inject
     private CallbackHandlerService _callbackHandlerService;
@@ -71,7 +73,7 @@ public class OAuthLogoutServlet extends HttpServlet
 
         if ( handler == null )
         {
-            AppLogService.error(
+            LOGGER.error(
                     "OAuthCallbackServlet: No handler found and no default handler for following name. Please check the configuration.\n" +
                     SecurityUtil.logForgingProtect( strHandlerNameParam ) );
             response.setStatus( HttpServletResponse.SC_INTERNAL_SERVER_ERROR );

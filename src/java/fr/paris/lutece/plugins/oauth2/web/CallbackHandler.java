@@ -61,7 +61,6 @@ import fr.paris.lutece.plugins.oauth2.jwt.TokenValidationException;
 import fr.paris.lutece.plugins.oauth2.service.DataClientService;
 import fr.paris.lutece.plugins.oauth2.service.PkceUtil;
 import fr.paris.lutece.plugins.oauth2.service.TokenService;
-import fr.paris.lutece.portal.service.util.AppLogService;
 import fr.paris.lutece.portal.service.util.AppPathService;
 import fr.paris.lutece.portal.service.util.AppPropertiesService;
 import fr.paris.lutece.util.http.LogFacts;
@@ -77,6 +76,7 @@ import org.apache.logging.log4j.Logger;
  */
 public class CallbackHandler implements Serializable
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
     private static final String PROPERTY_ERROR_PAGE = "oauth2.error.page";
     /** Number of authorization requests of a session that may wait for their answer (sign-ins started in several tabs) */
     static final int MAX_PENDING_AUTHORIZATIONS = 5;
@@ -212,7 +212,7 @@ public class CallbackHandler implements Serializable
         try {
             url.addParameter( Constants.PARAMETER_POST_LOGOUT_REDIRECT_URI, URLEncoder.encode( generatePostLogoutRedirectUri(request, dataClient), "UTF-8" ));
         } catch (UnsupportedEncodingException e) {
-                _logger.error( "error during urlEncode of param" + Constants.PARAMETER_POST_LOGOUT_REDIRECT_URI, e );
+                _logger.error( "error during urlEncode of param {}", Constants.PARAMETER_POST_LOGOUT_REDIRECT_URI, e );
         }
         String strIdTokenInt = request.getParameter( Constants.PARAMETER_ID_TOKEN_HINT );
         if(strIdTokenInt!=null)
@@ -225,7 +225,7 @@ public class CallbackHandler implements Serializable
         }
         catch( IOException ex )
         {
-            _logger.error( "Error redirecting to the logout page : " + ex.getMessage( ), ex );
+            _logger.debug( "OAuth2: the redirect to the logout page was not sent to the visitor", ex );
         }
     }
 
@@ -301,7 +301,7 @@ public class CallbackHandler implements Serializable
         }
         catch( IOException ex )
         {
-            _logger.error( "Error redirecting to the error page : " + ex.getMessage( ), ex );
+            _logger.debug( "OAuth2: the redirect to the error page was not sent to the visitor", ex );
         }
     }
 
@@ -444,7 +444,7 @@ public class CallbackHandler implements Serializable
             }
             catch( UnsupportedEncodingException e )
             {
-                AppLogService.error( e );
+                LOGGER.error( "OAuth2: the PKCE code verifier cannot be generated", e );
             }
         }
 
@@ -560,7 +560,7 @@ public class CallbackHandler implements Serializable
         }
         catch( UnsupportedEncodingException | NoSuchAlgorithmException e )
         {
-            AppLogService.error( e );
+            LOGGER.error( "OAuth2: the PKCE code challenge cannot be generated", e );
         }
 
         return null;
