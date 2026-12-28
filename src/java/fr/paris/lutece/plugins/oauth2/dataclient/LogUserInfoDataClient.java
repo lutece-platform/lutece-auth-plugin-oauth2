@@ -86,7 +86,8 @@ public class LogUserInfoDataClient extends AbstractDataClient
         }
         catch( IOException e )
         {
-
+            // the visitor left before the end of the answer
+            _logger.debug( "The user info was not sent: {}", e.getClass( ).getSimpleName( ) );
         }
         try
         {
