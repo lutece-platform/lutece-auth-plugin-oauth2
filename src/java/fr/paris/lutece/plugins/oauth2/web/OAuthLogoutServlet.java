@@ -33,6 +33,7 @@
  */
 package fr.paris.lutece.plugins.oauth2.web;
 
+import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
 import fr.paris.lutece.plugins.oauth2.service.CallbackHandlerService;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -56,6 +57,7 @@ import jakarta.servlet.http.HttpServletResponse;
 public class OAuthLogoutServlet extends HttpServlet
 {
     private static final Logger LOGGER = LogManager.getLogger( );
+    private static final RepeatedErrorLog HANDLER_ERRORS = new RepeatedErrorLog( LOGGER );
     private static final long serialVersionUID = 1L;
      @Inject
     private CallbackHandlerService _callbackHandlerService;
@@ -73,9 +75,10 @@ public class OAuthLogoutServlet extends HttpServlet
 
         if ( handler == null )
         {
-            LOGGER.error(
-                    "OAuthCallbackServlet: No handler found and no default handler for following name. Please check the configuration.\n" +
-                    SecurityUtil.logForgingProtect( strHandlerNameParam ) );
+            // the name comes from the request: any visitor can cause the line, it is counted
+            HANDLER_ERRORS.warnWithoutException( "handler", "OAuth2 logout: a request names no known handler and there is no default handler, it is refused. Check the configuration"
+                    + " if users cannot sign in or sign out" );
+            LOGGER.debug( "OAuth2 logout: unknown handler {}", ( ) -> SecurityUtil.logForgingProtect( strHandlerNameParam ) );
             response.setStatus( HttpServletResponse.SC_INTERNAL_SERVER_ERROR );
             return;
         }

@@ -33,6 +33,7 @@
  */
 package fr.paris.lutece.plugins.oauth2.dataclient;
 
+import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
 import fr.paris.lutece.plugins.oauth2.business.Token;
 import fr.paris.lutece.plugins.oauth2.service.BearerTokenAuthenticator;
 import fr.paris.lutece.plugins.oauth2.web.Constants;
@@ -66,6 +67,8 @@ public abstract class AbstractDataClient implements DataClient, Serializable
 {
     private static final long serialVersionUID = 1L;
     protected static final Logger _logger = LogManager.getLogger(Constants.LOGGER_OAUTH2);
+    /** The errors of the data servers, counted by data client */
+    protected static final RepeatedErrorLog DATA_ERRORS = new RepeatedErrorLog( _logger );
 
     private static final char SEPARATOR = '+';
 
@@ -282,7 +285,8 @@ public abstract class AbstractDataClient implements DataClient, Serializable
         }
         catch( HttpAccessException ex )
         {
-            _logger.error( "OAuth2: the data server did not answer the request: {}", OauthUtils.reason( ex ) );
+            DATA_ERRORS.errorWithoutException( String.valueOf( getName( ) ), "OAuth2: the data server of the data client " + getName( ) + " ("
+                    + LogFacts.pathWithoutQuery( strUrl ) + ") did not answer the request: " + OauthUtils.reason( ex ) );
         }
 
         return strResponse;

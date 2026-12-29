@@ -222,6 +222,7 @@ public class CallbackHandler implements Serializable
         try
         {
             response.sendRedirect( url.getUrl( ) );
+            _logger.debug( "OAuth2: logout redirected to the provider" );
         }
         catch( IOException ex )
         {

@@ -142,7 +142,8 @@ public abstract class AbstractJWTDataClient extends AbstractDataClient
         }
         catch( HttpAccessException | TokenValidationException ex )
         {
-            _logger.error( "OAuth2: the user data can not be read: {} ({})", OauthUtils.reason( ex ), ex.getClass( ).getSimpleName( ) );
+            DATA_ERRORS.errorWithoutException( String.valueOf( getName( ) ), "OAuth2: the user data of the data client " + getName( ) + " (" + LogFacts.pathWithoutQuery( strUrl )
+                    + ") cannot be read: " + OauthUtils.reason( ex ) + " (" + ex.getClass( ).getSimpleName( ) + ")" );
         }
 
         return strResponse;

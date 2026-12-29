@@ -33,6 +33,8 @@
  */
 package fr.paris.lutece.plugins.oauth2.jwt;
 
+import io.jsonwebtoken.JwtException;
+import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
 import java.io.Serializable;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
@@ -84,6 +86,7 @@ public class JjwtJWTParser implements JWTParser, Serializable
     private final Map<String, KeyLocator> _keyLocatorsMap = new ConcurrentHashMap<>( );
     private final HttpAccess _httpAccess;
     private static final Logger _logger = LogManager.getLogger(Constants.LOGGER_OAUTH2);
+    private static final RepeatedErrorLog SECRET_ERRORS = new RepeatedErrorLog( _logger );
 
     public JjwtJWTParser( )
     {
@@ -144,6 +147,10 @@ public class JjwtJWTParser implements JWTParser, Serializable
             throw new TokenValidationException( ex.getMessage( ), ex );
         }
         catch( UnsupportedJwtException ex )
+        {
+            throw new TokenValidationException( ex.getMessage( ), ex );
+        }
+        catch( JwtException ex )
         {
             throw new TokenValidationException( ex.getMessage( ), ex );
         }
@@ -238,7 +245,7 @@ public class JjwtJWTParser implements JWTParser, Serializable
 
         if ( StringUtils.isEmpty( strSecret ) )
         {
-            _logger.error( "OAuth2 id_token validation: no client secret to verify the HMAC signature (no JWKS endpoint configured)" );
+            SECRET_ERRORS.errorWithoutException( "absent", "OAuth2 id_token validation: no client secret to verify the HMAC signature (no JWKS endpoint configured)" );
             throw new TokenValidationException( "No client secret to verify the id_token" ).withReason( "CLIENT_SECRET_ABSENT" );
         }
 
@@ -250,8 +257,7 @@ public class JjwtJWTParser implements JWTParser, Serializable
         }
         catch( KeyException ex )
         {
-            _logger.error( "OAuth2 id_token validation: the client secret is {} bytes, too short for an HMAC signature (HS256 needs at least 32 bytes, HS384 48, HS512 64): {}",
-                    secret.length, ex.getMessage( ) );
+            SECRET_ERRORS.errorWithoutException( "short", "OAuth2 id_token validation: the client secret is too short for an HMAC signature (HS256 needs at least 32 bytes, HS384 48, HS512 64)" );
             throw new TokenValidationException( "Client secret too short for the HMAC verification of the id_token", ex ).withReason( "CLIENT_SECRET_TOO_SHORT" );
         }
     }
