@@ -85,9 +85,7 @@ public class TokenService
     private static final ObjectMapper MAPPER = new ObjectMapper( );
 
     // Errors of the token endpoint (RFC 6749, section 5.2)
-    private static final String FIELD_ERROR = "error";
     private static final String ERROR_INVALID_GRANT = "invalid_grant";
-    private static final Set<String> CONFIGURATION_ERRORS = Set.of( "invalid_client", "unauthorized_client", "unsupported_grant_type", "invalid_scope", "invalid_request" );
     private static final int HTTP_BAD_REQUEST = 400;
     private static final Set<Integer> GATEWAY_STATUS = Set.of( 502, 503, 504 );
 
@@ -329,9 +327,9 @@ public class TokenService
     static void refreshFailed( HttpAccessException e )
     {
         int nStatus = e instanceof InvalidResponseStatus ? ( (InvalidResponseStatus) e ).getResponseStatus( ) : 0;
-        String strError = nStatus > 0 ? getError( ( (InvalidResponseStatus) e ).getResponseBody( ) ) : StringUtils.EMPTY;
+        String strError = nStatus > 0 ? OauthUtils.providerError( ( (InvalidResponseStatus) e ).getResponseBody( ) ) : StringUtils.EMPTY;
 
-        if ( ERROR_INVALID_GRANT.equals( strError ) || ( nStatus == HTTP_BAD_REQUEST && !CONFIGURATION_ERRORS.contains( strError ) ) )
+        if ( ERROR_INVALID_GRANT.equals( strError ) || ( nStatus == HTTP_BAD_REQUEST && !OauthUtils.isConfigurationError( strError ) ) )
         {
             refreshAnswered( );
             _logger.debug( "The provider refused the refresh token: {}", ( ) -> OauthUtils.reason( e ) );
@@ -341,7 +339,7 @@ public class TokenService
         boolean bOutage = nStatus == 0 || GATEWAY_STATUS.contains( nStatus );
         String strReason = nStatus > 0 ? "status " + nStatus : RepeatedErrorLog.describe( e );
 
-        if ( CONFIGURATION_ERRORS.contains( strError ) )
+        if ( OauthUtils.isConfigurationError( strError ) )
         {
             strReason += ", " + strError;
         }
@@ -381,7 +379,7 @@ public class TokenService
                 return true;
             }
 
-            String strError = getError( strResponse );
+            String strError = OauthUtils.providerError( strResponse );
 
             if ( ERROR_INVALID_GRANT.equals( strError ) )
             {
@@ -391,7 +389,7 @@ public class TokenService
                 return false;
             }
 
-            strReason = CONFIGURATION_ERRORS.contains( strError ) ? strError : "other error";
+            strReason = OauthUtils.isConfigurationError( strError ) ? strError : "other error";
         }
 
         endRefreshFailures( KEY_OUTAGE );
@@ -425,19 +423,6 @@ public class TokenService
         if ( lCount > 0 )
         {
             _logger.info( "OAuth2: the provider answers again to the use of a refresh token, after {} failed call(s) on this instance", lCount );
-        }
-    }
-
-    private static String getError( String strBody )
-    {
-        try
-        {
-            return StringUtils.isBlank( strBody ) ? StringUtils.EMPTY : MAPPER.readTree( strBody ).path( FIELD_ERROR ).asText( );
-        }
-        catch( JsonProcessingException e )
-        {
-            // not the answer of a token endpoint: the status tells the failure
-            return StringUtils.EMPTY;
         }
     }
 

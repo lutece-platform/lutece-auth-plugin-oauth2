@@ -33,6 +33,9 @@
  */
 package fr.paris.lutece.plugins.oauth2.service;
 
+import org.apache.commons.lang3.StringUtils;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.Set;
 import java.io.IOException;
 import java.util.Map;
 
@@ -54,6 +57,10 @@ import io.jsonwebtoken.security.SignatureException;
 public class OauthUtils
 {
     private static final int STATUS_BAD_REQUEST = 400;
+    private static final ObjectMapper MAPPER = new ObjectMapper( );
+    private static final String FIELD_ERROR = "error";
+    private static final Set<String> CONFIGURATION_ERRORS = Set.of( "invalid_client", "unauthorized_client", "unsupported_grant_type", "invalid_scope", "invalid_request" );
+    private static final Set<String> CONFIGURATION_REASONS = Set.of( "CLIENT_SECRET_ABSENT", "CLIENT_SECRET_TOO_SHORT", "TOKEN_ALGORITHM_REFUSED" );
     public static final String REASON_PROVIDER_STATUS = "PROVIDER_STATUS_";
     public static final String REASON_PROVIDER_UNREACHABLE = "PROVIDER_UNREACHABLE";
     public static final String REASON_PROVIDER_INVALID_JSON = "PROVIDER_INVALID_JSON";
@@ -106,15 +113,57 @@ public class OauthUtils
      */
     public static boolean isRefusedCode( Throwable throwable )
     {
+        boolean bToken = throwable instanceof TokenValidationException;
+
+        if ( bToken && CONFIGURATION_REASONS.contains( StringUtils.defaultString( ( (TokenValidationException) throwable ).getReason( ) ) ) )
+        {
+            return false;
+        }
+
         for ( Throwable t = throwable; t != null; t = t.getCause( ) )
         {
-            if ( t instanceof InvalidResponseStatus )
+            if ( t instanceof HttpAccessException )
             {
-                return ( (InvalidResponseStatus) t ).getResponseStatus( ) == STATUS_BAD_REQUEST;
+                // while a token is checked, the only call is the one that reads the keys of the provider: no visitor causes its failure
+                return !bToken && t instanceof InvalidResponseStatus && ( (InvalidResponseStatus) t ).getResponseStatus( ) == STATUS_BAD_REQUEST
+                        && !isConfigurationError( providerError( ( (InvalidResponseStatus) t ).getResponseBody( ) ) );
             }
         }
 
-        return throwable instanceof TokenValidationException;
+        return bToken;
+    }
+
+    /**
+     * Tells whether an error of the token endpoint comes from the configuration of the site, and not from the code or the token of a visitor
+     *
+     * @param strError
+     *            The error, see {@link #providerError(String)}
+     * @return true for an error of the client, of the grant type or of the scope
+     */
+    public static boolean isConfigurationError( String strError )
+    {
+        return CONFIGURATION_ERRORS.contains( strError );
+    }
+
+    /**
+     * Reads the error of an answer of the token endpoint (RFC 6749, 5.2). It comes from the provider: it is compared, or written only when
+     * {@link #isConfigurationError(String)} is true
+     *
+     * @param strBody
+     *            The body of the answer
+     * @return The error, empty when there is none or when the body is not JSON
+     */
+    public static String providerError( String strBody )
+    {
+        try
+        {
+            return StringUtils.isBlank( strBody ) ? StringUtils.EMPTY : MAPPER.readTree( strBody ).path( FIELD_ERROR ).asText( );
+        }
+        catch( JsonProcessingException e )
+        {
+            // not the answer of a token endpoint: the status tells the failure
+            return StringUtils.EMPTY;
+        }
     }
 
     /**
@@ -133,7 +182,8 @@ public class OauthUtils
         }
         if ( t instanceof InvalidResponseStatus )
         {
-            return REASON_PROVIDER_STATUS + ( (InvalidResponseStatus) t ).getResponseStatus( );
+            String strError = providerError( ( (InvalidResponseStatus) t ).getResponseBody( ) );
+            return REASON_PROVIDER_STATUS + ( (InvalidResponseStatus) t ).getResponseStatus( ) + ( isConfigurationError( strError ) ? "_" + strError : "" );
         }
         if ( t instanceof HttpAccessException )
         {
