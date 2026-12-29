@@ -63,6 +63,7 @@ import fr.paris.lutece.plugins.oauth2.service.PkceUtil;
 import fr.paris.lutece.plugins.oauth2.service.TokenService;
 import fr.paris.lutece.portal.service.util.AppPathService;
 import fr.paris.lutece.portal.service.util.AppPropertiesService;
+import fr.paris.lutece.portal.web.l10n.LocaleService;
 import fr.paris.lutece.util.http.LogFacts;
 import fr.paris.lutece.util.http.SecurityUtil;
 import fr.paris.lutece.util.httpaccess.HttpAccessException;
@@ -338,6 +339,7 @@ public class CallbackHandler implements Serializable
             
             
 
+            addUiLocales( url, request );
             addComplementaryParameters( url, request );
             addBackPromptUrl(url, request);
             
@@ -623,6 +625,33 @@ public class CallbackHandler implements Serializable
     public void setDefault( boolean _bDefault )
     {
         this._bDefault = _bDefault;
+    }
+
+    /**
+     * Adds the language of the user in the application, so that the authorization server shows its pages in the same language. A
+     * complementary parameter of the request with the same name takes precedence, as a parameter must not be sent twice.
+     *
+     * @param url
+     *            the URL of the authorization request
+     * @param request
+     *            the HTTP request
+     */
+    private void addUiLocales( UrlItem url, HttpServletRequest request )
+    {
+        String [ ] strComplementaryParams = request.getParameterValues( Constants.PARAMETER_COMPLEMENTARY_PARAMETER );
+
+        if ( strComplementaryParams != null )
+        {
+            for ( String strComplementaryParam : strComplementaryParams )
+            {
+                if ( strComplementaryParam.startsWith( Constants.PARAMETER_UI_LOCALES + "=" ) )
+                {
+                    return;
+                }
+            }
+        }
+
+        url.addParameter( Constants.PARAMETER_UI_LOCALES, LocaleService.getContextUserLocale( request ).toLanguageTag( ) );
     }
 
     private void addComplementaryParameters( UrlItem url, HttpServletRequest request )

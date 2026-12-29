@@ -62,6 +62,7 @@ public final class Constants
     public static final String PARAMETER_ID_TOKEN_HINT = "id_token_hint";
     public static final String PARAMETER_HANDLER_NAME = "handler_name";
     public static final String PARAMETER_ACR_VALUES = "acr_values";
+    public static final String PARAMETER_UI_LOCALES = "ui_locales";
     public static final String GRANT_TYPE_AUTHORIZATION_CODE = "authorization_code";
     public static final String GRANT_TYPE_REFRESH_TOKEN = "refresh_token";
     public static final String STATE_SESSION_VARIABLE = "state";
