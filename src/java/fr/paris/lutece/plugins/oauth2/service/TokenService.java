@@ -398,7 +398,7 @@ public class TokenService
         String strKey = KEY_REFRESH + strReason;
         CURRENT_KEYS.add( strKey );
         REPEATED_ERRORS.errorWithoutException( strKey, "OAuth2: the provider gave no token for a refresh token (" + strReason
-                + "), the user is logged out. Check the identifier and the secret of the client, and the URL." );
+                + "). Check the identifier and the secret of the client, and the URL." );
         return false;
     }
 
