@@ -234,8 +234,7 @@ public class TokenService
         try
         {
             String strResponse = httpAccess.doPost( strUrl, mapParameters, null, null, mapResponseHeader );
-            refreshAnswered( );
-            if ( !strResponse.contains( "\"error\"" ) )
+            if ( isRefreshAccepted( strResponse ) )
             {
                 return true;
             }
@@ -298,8 +297,7 @@ public class TokenService
         {
             Instant tokenCreationTime = Instant.now( ); // record the creation time before the request to account for the round trip time
             String strResponse = httpAccess.doPost( strUrl, mapParameters, null, null, mapResponseHeader );
-            refreshAnswered( );
-            if ( !StringUtils.isEmpty( strResponse ) && !strResponse.contains( "\"error\"" ) )
+            if ( isRefreshAccepted( strResponse ) )
             {
                 newToken = parse( strResponse, tokenCreationTime, clientConfig, authServerConf, null, null );
             }
@@ -357,6 +355,51 @@ public class TokenService
         CURRENT_KEYS.add( strKey );
         REPEATED_ERRORS.errorWithoutException( strKey, bOutage ? "OAuth2: the provider can not be reached to use a refresh token (" + strReason + ")"
                 : "OAuth2: the provider refused the use of a refresh token (" + strReason + "). Check the identifier and the secret of the client, and the URL.", e );
+    }
+
+    /**
+     * Tells whether the answer of the provider to a refresh token is a token. The user is logged out otherwise: the reason is written here, with the errors
+     * defined by the RFC 6749 only, never the answer itself.
+     *
+     * @param strResponse
+     *            the answer, received with a status that is not an error
+     * @return true if the answer holds no error
+     */
+    static boolean isRefreshAccepted( String strResponse )
+    {
+        String strReason;
+
+        if ( StringUtils.isEmpty( strResponse ) )
+        {
+            strReason = "empty answer";
+        }
+        else
+        {
+            if ( !strResponse.contains( "\"error\"" ) )
+            {
+                refreshAnswered( );
+                return true;
+            }
+
+            String strError = getError( strResponse );
+
+            if ( ERROR_INVALID_GRANT.equals( strError ) )
+            {
+                // the usual end of a session
+                refreshAnswered( );
+                _logger.debug( "The provider refused the refresh token: {}", ERROR_INVALID_GRANT );
+                return false;
+            }
+
+            strReason = CONFIGURATION_ERRORS.contains( strError ) ? strError : "other error";
+        }
+
+        endRefreshFailures( KEY_OUTAGE );
+        String strKey = KEY_REFRESH + strReason;
+        CURRENT_KEYS.add( strKey );
+        REPEATED_ERRORS.errorWithoutException( strKey, "OAuth2: the provider gave no token for a refresh token (" + strReason
+                + "), the user is logged out. Check the identifier and the secret of the client, and the URL." );
+        return false;
     }
 
     /**

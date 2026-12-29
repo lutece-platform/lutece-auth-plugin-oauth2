@@ -126,6 +126,29 @@ public class TokenServiceRefreshLogTest
     }
 
     /**
+     * An error given with a status 200, or an empty answer, logs the user out as well: the reason is written once, without the answer
+     */
+    @Test
+    void testErrorInAnAcceptedAnswer( )
+    {
+        assertFalse( TokenService.isRefreshAccepted( "{\"error\":\"invalid_grant\"}" ) );
+        assertTrue( _listEvents.isEmpty( ) );
+
+        for ( int i = 0; i < 3; i++ )
+        {
+            assertFalse( TokenService.isRefreshAccepted( "" ) );
+            assertFalse( TokenService.isRefreshAccepted( "{\"error\":\"unauthorized_client\",\"error_description\":\"" + CANARY + "\"}" ) );
+            assertFalse( TokenService.isRefreshAccepted( "{\"error\":\"" + CANARY + "\"}" ) );
+        }
+
+        assertEquals( 3, _listEvents.size( ) );
+        assertLine( 0, Level.ERROR, "empty answer" );
+        assertLine( 1, Level.ERROR, "unauthorized_client" );
+        assertLine( 2, Level.ERROR, "other error" );
+        assertTrue( TokenService.isRefreshAccepted( "{\"access_token\":\"x\"}" ) );
+    }
+
+    /**
      * A provider that does not answer is written once, a refusal is not hidden by the outage before it
      */
     @Test
