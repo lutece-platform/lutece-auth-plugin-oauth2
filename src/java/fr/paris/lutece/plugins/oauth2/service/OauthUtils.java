@@ -53,6 +53,7 @@ import io.jsonwebtoken.security.SignatureException;
  */
 public class OauthUtils
 {
+    private static final int STATUS_BAD_REQUEST = 400;
     public static final String REASON_PROVIDER_STATUS = "PROVIDER_STATUS_";
     public static final String REASON_PROVIDER_UNREACHABLE = "PROVIDER_UNREACHABLE";
     public static final String REASON_PROVIDER_INVALID_JSON = "PROVIDER_INVALID_JSON";
@@ -93,6 +94,27 @@ public class OauthUtils
             strReason = strKnown != null ? strKnown : strReason;
         }
         return strReason;
+    }
+
+    /**
+     * Tells whether the code or the token of a sign-in is refused, which any visitor can cause with a value of their own. A provider that is down or that refuses
+     * the site itself (status 401 or 403) is an error of the site or of the provider
+     *
+     * @param throwable
+     *            The exception
+     * @return true if the code or the token is refused
+     */
+    public static boolean isRefusedCode( Throwable throwable )
+    {
+        for ( Throwable t = throwable; t != null; t = t.getCause( ) )
+        {
+            if ( t instanceof InvalidResponseStatus )
+            {
+                return ( (InvalidResponseStatus) t ).getResponseStatus( ) == STATUS_BAD_REQUEST;
+            }
+        }
+
+        return throwable instanceof TokenValidationException;
     }
 
     /**

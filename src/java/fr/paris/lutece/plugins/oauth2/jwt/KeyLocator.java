@@ -33,7 +33,7 @@
  */
 package fr.paris.lutece.plugins.oauth2.jwt;
 
-import fr.paris.lutece.util.http.SecurityUtil;
+import fr.paris.lutece.portal.service.util.LoggedName;
 import org.apache.commons.lang3.StringUtils;
 import io.jsonwebtoken.JwtException;
 import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
@@ -72,7 +72,6 @@ public class KeyLocator extends LocatorAdapter<Key> implements Serializable
     private static final String USE_SIGNATURE = "sig";
     private static final Logger _logger = LogManager.getLogger( Constants.LOGGER_OAUTH2 );
     private static final RepeatedErrorLog JWKS_ERRORS = new RepeatedErrorLog( _logger );
-    private static final int MAX_LOGGED_KID = 100;
 
     private final String _strJwksEndpointUri;
     private final HttpAccess _httpAccess;
@@ -101,7 +100,7 @@ public class KeyLocator extends LocatorAdapter<Key> implements Serializable
         catch( HttpAccessException e )
         {
             // the key is constant: a server that is down makes every sign-in fail
-            JWKS_ERRORS.errorWithoutException( "read", "OAuth2: the JWKS " + _strJwksEndpointUri + " cannot be read (" + OauthUtils.reason( e ) + "), no user can sign in" );
+            JWKS_ERRORS.errorWithoutException( "read " + _strJwksEndpointUri, "OAuth2: the JWKS " + _strJwksEndpointUri + " cannot be read (" + OauthUtils.reason( e ) + "), no user can sign in" );
             // the parser refuses the token, which follows the normal error path of the sign-in
             throw new JwtException( "The JWKS cannot be read", e );
         }
@@ -132,13 +131,13 @@ public class KeyLocator extends LocatorAdapter<Key> implements Serializable
                 }
                 catch( RuntimeException ex )
                 {
-                    JWKS_ERRORS.warnWithoutException( "skipped", "OAuth2: a key of the JWKS " + _strJwksEndpointUri + " is skipped: " + ex.getClass( ).getSimpleName( ) );
+                    JWKS_ERRORS.warnWithoutException( "skipped " + _strJwksEndpointUri, "OAuth2: a key of the JWKS " + _strJwksEndpointUri + " is skipped: " + ex.getClass( ).getSimpleName( ) );
                 }
             }
         }
         catch( JsonProcessingException ex )
         {
-            JWKS_ERRORS.errorWithoutException( "json", "OAuth2: the JWKS " + _strJwksEndpointUri + " is not valid JSON: " + ex.getClass( ).getSimpleName( ) );
+            JWKS_ERRORS.errorWithoutException( "json " + _strJwksEndpointUri, "OAuth2: the JWKS " + _strJwksEndpointUri + " is not valid JSON: " + ex.getClass( ).getSimpleName( ) );
         }
 
         return listKeys;
@@ -165,8 +164,8 @@ public class KeyLocator extends LocatorAdapter<Key> implements Serializable
 
         // no key: the parser refuses the token, which follows the normal error path of the sign-in
         // the kid is read in the token, which is not verified yet
-        String strKid = SecurityUtil.logForgingProtect( StringUtils.abbreviate( StringUtils.defaultString( keyId, "none" ), MAX_LOGGED_KID ) );
-        JWKS_ERRORS.errorWithoutException( "noKey", "OAuth2: no key of the JWKS " + _strJwksEndpointUri + " matches the id_token (kid: " + strKid + ", candidate keys: "
+        String strKid = LoggedName.of( StringUtils.defaultString( keyId, "none" ) );
+        JWKS_ERRORS.errorWithoutException( "noKey " + _strJwksEndpointUri, "OAuth2: no key of the JWKS " + _strJwksEndpointUri + " matches the id_token (kid: " + strKid + ", candidate keys: "
                 + listCandidates.size( ) + ")" );
         return null;
     }

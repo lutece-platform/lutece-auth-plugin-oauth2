@@ -33,6 +33,8 @@
  */
 package fr.paris.lutece.plugins.oauth2.web;
 
+import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
+import fr.paris.lutece.portal.service.security.SecurityRefusalLog;
 import java.io.IOException;
 import java.io.Serializable;
 import java.io.UnsupportedEncodingException;
@@ -85,6 +87,8 @@ public class CallbackHandler implements Serializable
     private static final String PENDING_AUTHORIZATIONS_SESSION_VARIABLE = "pending_authorizations";
     private static final long serialVersionUID = 1L;
     private static final Logger _logger = LogManager.getLogger(Constants.LOGGER_OAUTH2);
+    private static final RepeatedErrorLog TOKEN_ERRORS = new RepeatedErrorLog( _logger );
+    private static final String REFUSED_TARGET = "oauth2_callback";
     private String _handlerName;
     private AuthServerConf _authServerConf;
     private AuthClientConf _authClientConf;
@@ -184,7 +188,8 @@ public class CallbackHandler implements Serializable
 
         if ( pending == null )
         {
-            _logger.info( "OAuth2 callback refused: its state matches no pending authorization request of the session" );
+            // the state matches no pending authorization request of the session
+            SecurityRefusalLog.log( SecurityRefusalLog.EVENT_LOGIN_FAILED, "invalid_state", null, request, REFUSED_TARGET );
             redirectToErrorPage( request, response, Constants.ERROR_TYPE_INVALID_STATE );
         }
         else
@@ -276,7 +281,7 @@ public class CallbackHandler implements Serializable
             return true;
         }
 
-        _logger.warn( "OAuth2 callback : no data client found with the name {}", SecurityUtil.logForgingProtect( strDataClientName ) );
+        SecurityRefusalLog.log( SecurityRefusalLog.EVENT_ACCESS_DENIED, "unknown_data_client", null, request, REFUSED_TARGET );
         redirectToErrorPage( request, response, Constants.ERROR_TYPE_UNKNOWN_DATA_CLIENT );
 
         return false;
@@ -388,7 +393,17 @@ public class CallbackHandler implements Serializable
         {
             // the message of the exception may hold the answer of the provider : neither in the log, nor in the URL of the error page
             String strReason = OauthUtils.reason( ex );
-            _logger.error( "Error retrieving the token: {} ({})", strReason, ex.getClass( ).getSimpleName( ) );
+
+            if ( OauthUtils.isRefusedCode( ex ) )
+            {
+                // a code or a token that is not valid: any visitor can send one
+                SecurityRefusalLog.log( SecurityRefusalLog.EVENT_LOGIN_FAILED, strReason, null, request, REFUSED_TARGET );
+            }
+            else
+            {
+                TOKEN_ERRORS.errorWithoutException( strReason, "OAuth2: the token cannot be retrieved: " + strReason + " (" + ex.getClass( ).getSimpleName( ) + ")" );
+            }
+
             handleError( request, response, Constants.ERROR_TYPE_RETRIEVING_TOKEN + strReason );
         }
     }
