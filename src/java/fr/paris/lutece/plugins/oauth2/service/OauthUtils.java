@@ -33,6 +33,8 @@
  */
 package fr.paris.lutece.plugins.oauth2.service;
 
+import fr.paris.lutece.plugins.oauth2.web.Constants;
+import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Set;
@@ -57,6 +59,7 @@ import io.jsonwebtoken.security.SignatureException;
 public class OauthUtils
 {
     private static final int STATUS_BAD_REQUEST = 400;
+    private static final Pattern PATTERN_STATUS_DETAIL = Pattern.compile( "^(PROVIDER_STATUS_\\d+)_.*$" );
     private static final ObjectMapper MAPPER = new ObjectMapper( );
     private static final String FIELD_ERROR = "error";
     private static final Set<String> CONFIGURATION_ERRORS = Set.of( "invalid_client", "unauthorized_client", "unsupported_grant_type", "invalid_scope", "invalid_request" );
@@ -131,6 +134,31 @@ public class OauthUtils
         }
 
         return bToken;
+    }
+
+    /**
+     * Gives the reason of a failure for the page shown to the visitor: without the error of the configuration of the site, that the log gives
+     *
+     * @param strReason
+     *            The reason, see {@link #reason(Throwable)}
+     * @return The reason to show
+     */
+    public static String reasonForVisitor( String strReason )
+    {
+        return PATTERN_STATUS_DETAIL.matcher( strReason ).replaceFirst( "$1" );
+    }
+
+    /**
+     * Tells whether an error given to a data client is one of this plugin, already written where it happened: it must not give a second line
+     *
+     * @param strError
+     *            The error, or null
+     * @return false for the error that the provider gives in the callback
+     */
+    public static boolean isAlreadyLogged( String strError )
+    {
+        return strError != null && ( strError.startsWith( Constants.ERROR_TYPE_RETRIEVING_TOKEN ) || strError.equals( Constants.ERROR_TYPE_RETRIEVING_AUTHORIZATION_CODE )
+                || strError.equals( Constants.ERROR_TYPE_RETRIEVING_USER_INFO ) );
     }
 
     /**

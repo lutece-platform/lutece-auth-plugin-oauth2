@@ -33,6 +33,7 @@
  */
 package fr.paris.lutece.plugins.oauth2.dataclient;
 
+import fr.paris.lutece.plugins.oauth2.web.Constants;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.IOException;
@@ -48,7 +49,7 @@ import fr.paris.lutece.util.http.LogFacts;
  */
 public class LogUserInfoDataClient extends AbstractDataClient
 {
-    private static final String ERROR_TYPE_USERINFO = "ERROR_RETRIEVING_USER_INFO";
+    private static final String ERROR_TYPE_USERINFO = Constants.ERROR_TYPE_RETRIEVING_USER_INFO;
 
     /**
      * This client sends the access token of the user to its data server and writes the answer in the response: it is

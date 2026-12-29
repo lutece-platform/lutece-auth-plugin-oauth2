@@ -74,6 +74,17 @@ public class OauthUtilsRefusedCodeTest
         assertFalse( OauthUtils.isRefusedCode( new TokenValidationException( "keys", new JwtException( "keys", status( 400, "" ) ) ) ) );
     }
 
+    @Test
+    public void testWhatTheVisitorSees( )
+    {
+        assertEquals( "PROVIDER_STATUS_400", OauthUtils.reasonForVisitor( "PROVIDER_STATUS_400_invalid_client" ) );
+        assertEquals( "PROVIDER_STATUS_400", OauthUtils.reasonForVisitor( "PROVIDER_STATUS_400" ) );
+        assertEquals( "NONCE_MISMATCH", OauthUtils.reasonForVisitor( "NONCE_MISMATCH" ) );
+        assertTrue( OauthUtils.isAlreadyLogged( "ERROR_RETRIEVING_TOKEN_NONCE_MISMATCH" ) );
+        assertFalse( OauthUtils.isAlreadyLogged( "access_denied" ) );
+        assertFalse( OauthUtils.isAlreadyLogged( null ) );
+    }
+
     private static InvalidResponseStatus status( int nStatus, String strBody )
     {
         return new InvalidResponseStatus( "status", nStatus, strBody, null );

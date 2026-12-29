@@ -33,6 +33,7 @@
  */
 package fr.paris.lutece.plugins.oauth2.dataclient;
 
+import org.apache.logging.log4j.Level;
 import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
 import fr.paris.lutece.plugins.oauth2.business.Token;
 import fr.paris.lutece.plugins.oauth2.service.BearerTokenAuthenticator;
@@ -298,7 +299,8 @@ public abstract class AbstractDataClient implements DataClient, Serializable
         {
             UrlItem url = new UrlItem( AppPathService.getBaseUrl( request ) + AppPropertiesService.getProperty( Constants.PROPERTY_ERROR_PAGE ) );
             url.addParameter( Constants.PARAMETER_ERROR, URLEncoder.encode( StringUtils.defaultString( strError ), StandardCharsets.UTF_8 ) );
-            _logger.info( "OAuth2 error : {}", ( ) -> SecurityUtil.logForgingProtect( StringUtils.defaultString( strError ) ) );
+            _logger.log( OauthUtils.isAlreadyLogged( strError ) ? Level.DEBUG : Level.INFO, "OAuth2 error : {}",
+                    ( ) -> SecurityUtil.logForgingProtect( StringUtils.defaultString( strError ) ) );
             response.sendRedirect( url.getUrl( ) );
         }
         catch( IOException ex )

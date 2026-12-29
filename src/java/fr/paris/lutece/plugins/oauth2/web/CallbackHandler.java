@@ -33,6 +33,7 @@
  */
 package fr.paris.lutece.plugins.oauth2.web;
 
+import org.apache.logging.log4j.Level;
 import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
 import fr.paris.lutece.portal.service.security.SecurityRefusalLog;
 import java.io.IOException;
@@ -257,7 +258,8 @@ public class CallbackHandler implements Serializable
         else
         {
             // default method if there is no dataclient
-            _logger.info( "OAuth2 error : {}", ( ) -> SecurityUtil.logForgingProtect( StringUtils.defaultString( strError ) ) );
+            _logger.log( OauthUtils.isAlreadyLogged( strError ) ? Level.DEBUG : Level.INFO, "OAuth2 error : {}",
+                    ( ) -> SecurityUtil.logForgingProtect( StringUtils.defaultString( strError ) ) );
             redirectToErrorPage( request, response, strError );
         }
     }
@@ -404,7 +406,7 @@ public class CallbackHandler implements Serializable
                 TOKEN_ERRORS.errorWithoutException( strReason, "OAuth2: the token cannot be retrieved: " + strReason + " (" + ex.getClass( ).getSimpleName( ) + ")" );
             }
 
-            handleError( request, response, Constants.ERROR_TYPE_RETRIEVING_TOKEN + strReason );
+            handleError( request, response, Constants.ERROR_TYPE_RETRIEVING_TOKEN + OauthUtils.reasonForVisitor( strReason ) );
         }
     }
 
