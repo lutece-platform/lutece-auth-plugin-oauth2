@@ -271,6 +271,35 @@ public class TokenService
     }
 
     /**
+     * Get new Token using the refresh token of a token, at the same server as {@link #getTokenByRefreshToken( String )}. What the provider does not give again
+     * is kept from the previous token: the refresh token and the ID token.
+     * <p>
+     * The text of the ID token may be more recent than the parsed ID token: the parsed one is always the one verified at the sign-in, and a new ID token is
+     * about the same subject (OpenID Connect Core, section 12.2). The text is the one sent as id_token_hint at the logout.
+     * </p>
+     *
+     * @param previousToken
+     *            the token to renew, with a refresh token
+     * @return the new token, or null if there is none
+     */
+    public Token getTokenByRefreshToken( Token previousToken )
+    {
+        Token newToken = getTokenByRefreshToken( previousToken.getRefreshToken( ) );
+
+        if ( newToken != null )
+        {
+            newToken.setIdToken( previousToken.getIdToken( ) );
+
+            if ( StringUtils.isBlank( newToken.getIdTokenString( ) ) )
+            {
+                newToken.setIdTokenString( previousToken.getIdTokenString( ) );
+            }
+        }
+
+        return newToken;
+    }
+
+    /**
      * Gives the default callback handler, whose client and server are the ones of the sign-in. It is read at each call and not injected: the handler itself
      * needs this service. A server that is configured but does not answer is still the one to use.
      * <p>
@@ -368,6 +397,12 @@ public class TokenService
             if ( isRefreshAccepted( strResponse ) )
             {
                 newToken = parse( strResponse, tokenCreationTime, clientConfig, authServerConf, null, null );
+
+                if ( StringUtils.isBlank( newToken.getRefreshToken( ) ) )
+                {
+                    // a new refresh token is optional: the one just used is still valid (RFC 6749, section 6)
+                    newToken.setRefreshToken( strRefreshToken );
+                }
             }
         }
         catch( IOException e )
@@ -431,7 +466,7 @@ public class TokenService
      *
      * @param strResponse
      *            the answer, received with a status that is not an error
-     * @return true if the answer holds no error
+     * @return true if the answer holds an access token and no error
      */
     static boolean isRefreshAccepted( String strResponse )
     {
@@ -443,13 +478,15 @@ public class TokenService
         }
         else
         {
-            if ( !strResponse.contains( "\"error\"" ) )
+            boolean bError = strResponse.contains( "\"error\"" );
+
+            if ( !bError && hasAccessToken( strResponse ) )
             {
                 refreshAnswered( );
                 return true;
             }
 
-            String strError = OauthUtils.providerError( strResponse );
+            String strError = bError ? OauthUtils.providerError( strResponse ) : StringUtils.EMPTY;
 
             if ( ERROR_INVALID_GRANT.equals( strError ) )
             {
@@ -459,7 +496,7 @@ public class TokenService
                 return false;
             }
 
-            strReason = OauthUtils.isConfigurationError( strError ) ? strError : "other error";
+            strReason = OauthUtils.isConfigurationError( strError ) ? strError : ( bError ? "other error" : "no access token" );
         }
 
         endRefreshFailures( KEY_OUTAGE );
@@ -468,6 +505,18 @@ public class TokenService
         REPEATED_ERRORS.errorWithoutException( strKey, "OAuth2: the provider gave no token for a refresh token (" + strReason
                 + "). Check the identifier and the secret of the client, and the URL." );
         return false;
+    }
+
+    private static boolean hasAccessToken( String strResponse )
+    {
+        try
+        {
+            return StringUtils.isNotBlank( MAPPER.readTree( strResponse ).path( "access_token" ).textValue( ) );
+        }
+        catch( JsonProcessingException e )
+        {
+            return false;
+        }
     }
 
     /**
