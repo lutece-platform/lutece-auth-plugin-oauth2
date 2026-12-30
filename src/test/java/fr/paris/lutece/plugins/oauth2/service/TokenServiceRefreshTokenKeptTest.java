@@ -171,9 +171,9 @@ public class TokenServiceRefreshTokenKeptTest
         return new TokenService( )
         {
             @Override
-            public Token getTokenByRefreshToken( String strRefreshToken )
+            protected Token requestToken( String strRefreshToken ) throws NoFreeConnectionException
             {
-                return getTokenByRefreshToken( _clientConf, _serverConf, strRefreshToken );
+                return requestToken( _clientConf, _serverConf, strRefreshToken );
             }
         };
     }

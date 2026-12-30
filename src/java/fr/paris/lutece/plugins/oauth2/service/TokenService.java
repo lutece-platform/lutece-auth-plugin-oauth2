@@ -58,6 +58,7 @@ import fr.paris.lutece.plugins.oauth2.jwt.JWTParser;
 import fr.paris.lutece.plugins.oauth2.jwt.TokenValidationException;
 import fr.paris.lutece.plugins.oauth2.web.CallbackHandler;
 import fr.paris.lutece.plugins.oauth2.web.Constants;
+import fr.paris.lutece.portal.service.util.AppException;
 import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
 import fr.paris.lutece.util.httpaccess.HttpAccess;
 import fr.paris.lutece.util.httpaccess.HttpAccessException;
@@ -85,6 +86,7 @@ public class TokenService
     private static final RepeatedErrorLog REPEATED_ERRORS = new RepeatedErrorLog( _logger );
     private static final String KEY_REFRESH = "oauth2.refreshToken.";
     private static final String KEY_OUTAGE = KEY_REFRESH + "outage";
+    private static final String KEY_NO_FREE_CONNECTION = KEY_REFRESH + "noFreeConnection";
     private static final Set<String> CURRENT_KEYS = ConcurrentHashMap.newKeySet( );
     private static final ObjectMapper MAPPER = new ObjectMapper( );
 
@@ -232,7 +234,7 @@ public class TokenService
         mapParameters.put( Constants.PARAMETER_GRANT_TYPE, Constants.GRANT_TYPE_REFRESH_TOKEN );
         mapParameters.put( Constants.PARAMETER_REFRESH_TOKEN, strRefreshToken );
         putClient( mapParameters, clientConfig );
-        HttpAccess httpAccess = new HttpAccess( );
+        HttpAccess httpAccess = new HttpAccess( RenewalHttpAccessService.getInstance( ) );
 
         try
         {
@@ -256,6 +258,9 @@ public class TokenService
      *
      * Get new Token using refresh token, at the server of the default callback handler: the one of the sign-in. The server oauth2.server is used if that one is
      * not configured at all.
+     * <p>
+     * A class that overrides this method must override {@link #requestToken( String )} instead: the other methods that renew a token do not call this one.
+     * </p>
      * 
      * @param strRefreshToken
      *            refreshToken
@@ -264,10 +269,33 @@ public class TokenService
      */
     public Token getTokenByRefreshToken( String strRefreshToken )
     {
+        try
+        {
+            return requestToken( strRefreshToken );
+        }
+        catch( NoFreeConnectionException e )
+        {
+            // already in the log
+            return null;
+        }
+    }
+
+    /**
+     * Asks for a new token with a refresh token, at the server of the sign-in. All the methods that renew a token without a given server come here: a service
+     * that uses another server overrides this one.
+     *
+     * @param strRefreshToken
+     *            the refresh token
+     * @return the new token, or null if there is none
+     * @throws NoFreeConnectionException
+     *             if all the connections of this instance to the provider are used
+     */
+    protected Token requestToken( String strRefreshToken ) throws NoFreeConnectionException
+    {
         CallbackHandler handler = getConfiguredHandler( );
 
-        return handler != null ? getTokenByRefreshToken( handler.getAuthClientConf( ), handler.getAuthServerConf( ), strRefreshToken )
-                : getTokenByRefreshToken( _defaultClientConfig, _defaultauthServerConfig, strRefreshToken );
+        return handler != null ? requestToken( handler.getAuthClientConf( ), handler.getAuthServerConf( ), strRefreshToken )
+                : requestToken( _defaultClientConfig, _defaultauthServerConfig, strRefreshToken );
     }
 
     /**
@@ -284,7 +312,30 @@ public class TokenService
      */
     public Token getTokenByRefreshToken( Token previousToken )
     {
-        Token newToken = getTokenByRefreshToken( previousToken.getRefreshToken( ) );
+        try
+        {
+            return renewToken( previousToken );
+        }
+        catch( NoFreeConnectionException e )
+        {
+            // already in the log
+            return null;
+        }
+    }
+
+    /**
+     * Get new Token as {@link #getTokenByRefreshToken( Token )} does, and tells when the provider was not called: the refresh token is still valid then, and
+     * the user may go on with an access token that is not expired.
+     *
+     * @param previousToken
+     *            the token to renew, with a refresh token
+     * @return the new token, or null if there is none
+     * @throws NoFreeConnectionException
+     *             if all the connections of this instance to the provider are used
+     */
+    public Token renewToken( Token previousToken ) throws NoFreeConnectionException
+    {
+        Token newToken = requestToken( previousToken.getRefreshToken( ) );
 
         if ( newToken != null )
         {
@@ -367,6 +418,10 @@ public class TokenService
     /**
      *
      * Get new Token using refresh token
+     * <p>
+     * A class that overrides this method must override {@link #requestToken( AuthClientConf, AuthServerConf, String )} instead: the other methods that renew a
+     * token do not call this one.
+     * </p>
      * 
      * @param clientConfig
      *            ClientConf
@@ -374,10 +429,41 @@ public class TokenService
      *            AutConf
      * @param strRefreshToken
      *            refreshToken
-     * @return true if the refresh token is already good
+     * @return the new token, or null if there is none
      *
      */
     public Token getTokenByRefreshToken( AuthClientConf clientConfig, AuthServerConf authServerConf, String strRefreshToken )
+    {
+        try
+        {
+            return requestToken( clientConfig, authServerConf, strRefreshToken );
+        }
+        catch( NoFreeConnectionException e )
+        {
+            // already in the log
+            return null;
+        }
+    }
+
+    private static boolean isNoFreeConnection( HttpAccessException e )
+    {
+        return OauthUtils.REASON_NO_FREE_CONNECTION.equals( OauthUtils.reason( e ) );
+    }
+
+    /**
+     * Asks for a new token with a refresh token
+     *
+     * @param clientConfig
+     *            the client configuration
+     * @param authServerConf
+     *            the server configuration
+     * @param strRefreshToken
+     *            the refresh token
+     * @return the new token, or null if there is none
+     * @throws NoFreeConnectionException
+     *             if all the connections of this instance to the provider are used
+     */
+    protected Token requestToken( AuthClientConf clientConfig, AuthServerConf authServerConf, String strRefreshToken ) throws NoFreeConnectionException
     {
 
         Map<String, String> mapParameters = new ConcurrentHashMap<String, String>( );
@@ -386,14 +472,16 @@ public class TokenService
         mapParameters.put( Constants.PARAMETER_REFRESH_TOKEN, strRefreshToken );
         putClient( mapParameters, clientConfig );
         Token newToken = null;
-        HttpAccess httpAccess = new HttpAccess( );
+        HttpAccess httpAccess = new HttpAccess( RenewalHttpAccessService.getInstance( ) );
 
         try
         {
             String strUrl = getTokenEndpointUri( authServerConf );
             _logger.debug( "Get token by refresh token: POST {} parameters: {}", ( ) -> LogFacts.pathWithoutQuery( strUrl ), ( ) -> OauthUtils.traceMap( mapParameters ) );
             Instant tokenCreationTime = Instant.now( ); // record the creation time before the request to account for the round trip time
+            long lStart = System.nanoTime( );
             String strResponse = httpAccess.doPost( strUrl, mapParameters, null, null, mapResponseHeader );
+            SlowCallLog.answered( SlowCallLog.TOKEN, lStart );
             if ( isRefreshAccepted( strResponse ) )
             {
                 newToken = parse( strResponse, tokenCreationTime, clientConfig, authServerConf, null, null );
@@ -416,6 +504,11 @@ public class TokenService
         catch( HttpAccessException e )
         {
             refreshFailed( e );
+
+            if ( isNoFreeConnection( e ) )
+            {
+                throw new NoFreeConnectionException( e );
+            }
         }
 
         return newToken;
@@ -431,6 +524,22 @@ public class TokenService
      */
     static void refreshFailed( HttpAccessException e )
     {
+        if ( e.getCause( ) instanceof AppException )
+        {
+            // the configuration of the OpenID Connect server: its failure is already in the log
+            return;
+        }
+
+        if ( isNoFreeConnection( e ) )
+        {
+            CURRENT_KEYS.add( KEY_NO_FREE_CONNECTION );
+            REPEATED_ERRORS.errorWithoutException( KEY_NO_FREE_CONNECTION,
+                    "OAuth2: a refresh token is not used, there is no free connection in the pool of this instance (" + OauthUtils.REASON_NO_FREE_CONNECTION
+                            + "). The provider is slow, or the pool is too small: see " + RenewalHttpAccessService.PROPERTY_CONNECTIONS_PER_HOST + ".",
+                    e );
+            return;
+        }
+
         int nStatus = e instanceof InvalidResponseStatus ? ( (InvalidResponseStatus) e ).getResponseStatus( ) : 0;
         String strError = nStatus > 0 ? OauthUtils.providerError( ( (InvalidResponseStatus) e ).getResponseBody( ) ) : StringUtils.EMPTY;
 

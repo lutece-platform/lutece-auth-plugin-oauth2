@@ -37,6 +37,8 @@ import org.apache.logging.log4j.Level;
 import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
 import fr.paris.lutece.plugins.oauth2.business.Token;
 import fr.paris.lutece.plugins.oauth2.service.BearerTokenAuthenticator;
+import fr.paris.lutece.plugins.oauth2.service.RenewalHttpAccessService;
+import fr.paris.lutece.plugins.oauth2.service.SlowCallLog;
 import fr.paris.lutece.plugins.oauth2.web.Constants;
 import fr.paris.lutece.portal.service.util.AppPathService;
 import fr.paris.lutece.portal.service.util.AppPropertiesService;
@@ -265,7 +267,9 @@ public abstract class AbstractDataClient implements DataClient, Serializable
 
 
     /**
-     * Send an authenticated request with the access token to retreive data
+     * Send an authenticated request with the access token to retreive data. A data client that changes this call overrides
+     * {@link #getData( Token, HttpAccess )}, which is also used by {@link #getDataAgain( Token )}: what is only in an override of this method is not done when
+     * the data is retrieved again.
      * 
      * @param token
      *            The token
@@ -273,21 +277,50 @@ public abstract class AbstractDataClient implements DataClient, Serializable
      */
     public String getData( Token token )
     {
+        return getData( token, new HttpAccess( ) );
+    }
+
+    /**
+     * Send an authenticated request with the access token to retrieve data again, while a signed-in user waits for a page: the time of the call is limited.
+     * An override of {@link #getData( Token )} is not used here: override {@link #getData( Token, HttpAccess )}.
+     *
+     * @param token
+     *            The token
+     * @return The response
+     */
+    public String getDataAgain( Token token )
+    {
+        return getData( token, new HttpAccess( RenewalHttpAccessService.getInstance( ) ) );
+    }
+
+    /**
+     * Send an authenticated request with the access token to retrieve data
+     *
+     * @param token
+     *            The token
+     * @param httpAccess
+     *            The HTTP client of the call
+     * @return The response
+     */
+    protected String getData( Token token, HttpAccess httpAccess )
+    {
         String strResponse = null;
-        HttpAccess httpAccess = new HttpAccess( );
 
         String strUrl = _strDataServerUri;
 
         try
         {
             RequestAuthenticator authenticator = new BearerTokenAuthenticator( token.getAccessToken( ) );
+            long lStart = System.nanoTime( );
             strResponse = httpAccess.doGet( strUrl, authenticator, null );
+            SlowCallLog.answered( SlowCallLog.USERINFO, lStart );
             _logger.debug( "The data server answered, body {}", LogFacts.length( strResponse ) );
         }
         catch( HttpAccessException ex )
         {
+            // each cause is counted apart: no free connection, no connection, no answer in time
             DATA_ERRORS.errorWithoutException( String.valueOf( getName( ) ), "OAuth2: the data server of the data client " + getName( ) + " ("
-                    + LogFacts.pathWithoutQuery( strUrl ) + ") did not answer the request: " + OauthUtils.reason( ex ) );
+                    + LogFacts.pathWithoutQuery( strUrl ) + ") did not answer the request: " + OauthUtils.reason( ex ) + " (" + RepeatedErrorLog.describe( ex ) + ")", ex );
         }
 
         return strResponse;

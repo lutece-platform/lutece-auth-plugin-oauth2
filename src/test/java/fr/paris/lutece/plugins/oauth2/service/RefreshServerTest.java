@@ -64,6 +64,8 @@ import fr.paris.lutece.test.LuteceTestCase;
 import fr.paris.lutece.test.mocks.MockHttpServletRequest;
 import fr.paris.lutece.util.httpaccess.HttpAccessService;
 import fr.paris.lutece.util.httpaccess.PropertiesHttpClientConfiguration;
+import fr.paris.lutece.plugins.oauth2.web.Constants;
+import fr.paris.lutece.portal.service.util.AppException;
 import jakarta.enterprise.inject.Vetoed;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
@@ -89,6 +91,7 @@ public class RefreshServerTest extends LuteceTestCase
     private Provider _signInProvider;
     private Provider _otherProvider;
     private Object _previousClient;
+    private Object _previousRenewalClient;
     private CallbackHandler _handler;
     private AuthServerConf _previousServer;
     private AuthClientConf _previousClientConf;
@@ -107,6 +110,8 @@ public class RefreshServerTest extends LuteceTestCase
         // the client of the JVM may have been built by another test, before the certificate of this one
         _previousClient = clientField( ).get( HttpAccessService.getInstance( ) );
         clientField( ).set( HttpAccessService.getInstance( ), new HttpAccessService( new PropertiesHttpClientConfiguration( ) ).getHttpClient( ) );
+        _previousRenewalClient = clientField( ).get( RenewalHttpAccessService.getInstance( ) );
+        clientField( ).set( RenewalHttpAccessService.getInstance( ), new HttpAccessService( new PropertiesHttpClientConfiguration( ) ).getHttpClient( ) );
         _signInProvider = new Provider( store );
         _otherProvider = new Provider( store );
         // the container is shared by the test classes: the beans changed by a test are given back their values
@@ -125,6 +130,7 @@ public class RefreshServerTest extends LuteceTestCase
         _signInProvider._server.stop( 0 );
         _otherProvider._server.stop( 0 );
         clientField( ).set( HttpAccessService.getInstance( ), _previousClient );
+        clientField( ).set( RenewalHttpAccessService.getInstance( ), _previousRenewalClient );
         restore( TRUST_STORE, _strPreviousStore );
         restore( TRUST_STORE_PASSWORD, _strPreviousStorePassword );
     }
@@ -214,7 +220,7 @@ public class RefreshServerTest extends LuteceTestCase
     public void testNoTokenEndpoint( ) throws Exception
     {
         // without a client, a call would fail with an error that the service does not expect
-        clientField( ).set( HttpAccessService.getInstance( ), null );
+        clientField( ).set( RenewalHttpAccessService.getInstance( ), null );
         AuthServerConf server = new AuthServerConf( );
         server.setIssuer( "https://issuer.test" );
         _handler.setAuthServerConf( server );
@@ -248,6 +254,72 @@ public class RefreshServerTest extends LuteceTestCase
         assertTrue( _signInProvider._nDiscovery.get( ) >= 2 );
         assertEquals( 0, _signInProvider._nRefresh.get( ) );
         assertEquals( 0, _otherProvider._nRefresh.get( ) );
+    }
+
+    /**
+     * The server of the sign-in does not give its configuration, or a configuration that is not valid: one error in the log, not one for each page
+     */
+    @Test
+    public void testDiscoveryFailureIsWrittenOnce( )
+    {
+        for ( String strFailure : new String [ ] { "status", "other issuer" } )
+        {
+            _handler.setAuthServerConf( newOidcServer( _signInProvider ) );
+            _signInProvider._strDiscoveryFailure = "";
+            // the failures of the other tests are over
+            assertNotNull( _tokenService.getTokenByRefreshToken( "test-refresh" ) );
+            _signInProvider._strDiscoveryFailure = strFailure;
+
+            try ( LogLines log = new LogLines( Constants.LOGGER_OAUTH2 ); LogLines critical = new LogLines( AppException.class.getName( ) ) )
+            {
+                for ( int i = 0; i < 3; i++ )
+                {
+                    assertNull( _tokenService.getTokenByRefreshToken( "test-refresh" ) );
+                }
+
+                assertEquals( 1, log.get( ).stream( ).filter( l -> l.startsWith( "ERROR" ) ).count( ), log.get( ).toString( ) );
+                assertTrue( log.get( ).get( 0 ).contains( "OpenID Connect" ), log.get( ).toString( ) );
+                assertEquals( 0, critical.get( ).size( ), critical.get( ).toString( ) );
+            }
+        }
+    }
+
+    /**
+     * Two servers: the success of one does not end the failure of the other, and the failure of one does not hide the failure of the other
+     */
+    @Test
+    public void testDiscoveryFailuresOfTwoServers( )
+    {
+        AuthServerConf server = newOidcServer( _signInProvider );
+        AuthServerConf otherServer = newOidcServer( _otherProvider );
+        // user name, parameters: not for the log
+        server.setIssuer( server.getIssuer( ).replace( "https://", "https://test-login@" ) + "?test-parameter" );
+
+        try ( LogLines log = new LogLines( Constants.LOGGER_OAUTH2 ) )
+        {
+            _otherProvider._strDiscoveryFailure = "status";
+            assertFalse( isRenewed( otherServer ) );
+            assertTrue( isRenewed( newOidcServer( _signInProvider ) ) );
+            assertFalse( isRenewed( otherServer ) );
+            assertEquals( 1, log.get( ).size( ), log.get( ).toString( ) );
+            assertTrue( log.get( ).get( 0 ).contains( _otherProvider.url( "" ) ), log.get( ).toString( ) );
+
+            _signInProvider._strDiscoveryFailure = "status";
+            assertFalse( isRenewed( newOidcServer( _signInProvider ) ) );
+            assertEquals( 2, log.get( ).size( ), log.get( ).toString( ) );
+            assertTrue( log.get( ).get( 1 ).contains( _signInProvider.url( "" ) ), log.get( ).toString( ) );
+
+            // the HTTP client refuses this address: another cause, another line
+            assertFalse( isRenewed( server ) );
+            assertEquals( 3, log.get( ).size( ), log.get( ).toString( ) );
+            assertFalse( log.get( ).toString( ).contains( "test-login" ) || log.get( ).toString( ).contains( "test-parameter" ), log.get( ).toString( ) );
+        }
+    }
+
+    private boolean isRenewed( AuthServerConf server )
+    {
+        _handler.setAuthServerConf( server );
+        return _tokenService.getTokenByRefreshToken( "test-refresh" ) != null;
     }
 
     /**
@@ -404,8 +476,9 @@ public class RefreshServerTest extends LuteceTestCase
                 return;
             }
 
-            String strTokenEndpoint = _strDiscoveryFailure.isEmpty( ) ? "\"token_endpoint\":\"" + url( "/token" ) + "\"," : "";
-            answer( exchange, "{\"issuer\":\"" + url( "" ) + "\",\"authorization_endpoint\":\"" + url( "/authorize" ) + "\"," + strTokenEndpoint
+            String strTokenEndpoint = !"no token endpoint".equals( _strDiscoveryFailure ) ? "\"token_endpoint\":\"" + url( "/token" ) + "\"," : "";
+            String strIssuer = "other issuer".equals( _strDiscoveryFailure ) ? "https://other.test" : url( "" );
+            answer( exchange, "{\"issuer\":\"" + strIssuer + "\",\"authorization_endpoint\":\"" + url( "/authorize" ) + "\"," + strTokenEndpoint
                     + "\"jwks_uri\":\"" + url( "/jwks" )
                     + "\",\"response_types_supported\":[\"code\"],\"subject_types_supported\":[\"public\"],\"id_token_signing_alg_values_supported\":[\"RS256\"]}" );
         }

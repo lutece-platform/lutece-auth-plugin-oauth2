@@ -38,16 +38,22 @@ import java.util.Objects;
 import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.logging.log4j.LogManager;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import fr.paris.lutece.plugins.oauth2.service.CachingHttpAccessService;
+import fr.paris.lutece.plugins.oauth2.service.OauthUtils;
+import fr.paris.lutece.plugins.oauth2.service.RenewalHttpAccessService;
+import fr.paris.lutece.plugins.oauth2.service.SlowCallLog;
+import fr.paris.lutece.plugins.oauth2.web.Constants;
 import fr.paris.lutece.portal.service.util.AppException;
+import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
+import fr.paris.lutece.util.http.LogFacts;
 import fr.paris.lutece.util.httpaccess.HttpAccess;
 import fr.paris.lutece.util.httpaccess.HttpAccessException;
 import fr.paris.lutece.util.httpaccess.HttpAccessService;
-import fr.paris.lutece.util.httpaccess.PropertiesHttpClientConfiguration;
 
 /**
  * Server configuration for OpenID Connect
@@ -58,13 +64,15 @@ public class OIDCAuthServerConf extends AuthServerConf
 {
     private static final long serialVersionUID = 3459341547945895738L;
     private static final String WELLKNOWN_PATH = ".well-known/openid-configuration";
+    private static final RepeatedErrorLog DISCOVERY_ERRORS = new RepeatedErrorLog( LogManager.getLogger( Constants.LOGGER_OAUTH2 ) );
+    private static final String KEY_DISCOVERY = "oauth2.discovery.";
 
     private final HttpAccess _httpAccess;
     private final ObjectMapper _mapper;
 
     public OIDCAuthServerConf( )
     {
-        HttpAccessService accessService = new CachingHttpAccessService( new PropertiesHttpClientConfiguration( ) );
+        HttpAccessService accessService = new CachingHttpAccessService( RenewalHttpAccessService.getConfiguration( ) );
         this._httpAccess = new HttpAccess( accessService );
         this._mapper = new ObjectMapper( );
         this._mapper.configure( DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false );
@@ -152,16 +160,31 @@ public class OIDCAuthServerConf extends AuthServerConf
         {
             strConfURL = issuer + "/" + WELLKNOWN_PATH;
         }
+        // a site may have several servers: each one has its own failures
+        String strServer = LogFacts.pathWithoutQuery( issuer );
+        String strKey = KEY_DISCOVERY + strServer;
+        String strMessage = "OAuth2: the configuration of the OpenID Connect server " + strServer + " can not be used: ";
         try
         {
+            long lStart = System.nanoTime( );
             String strConfiguration = _httpAccess.doGet( strConfURL );
+            SlowCallLog.answered( SlowCallLog.DISCOVERY, lStart );
             OpenIDConfiguration res = this._mapper.readValue( strConfiguration, OpenIDConfiguration.class );
             res.validate( issuer );
+            DISCOVERY_ERRORS.end( strKey );
             return res;
+        }
+        catch( AppException e )
+        {
+            // the configuration is read, but not valid
+            DISCOVERY_ERRORS.errorWithoutException( strKey, strMessage + e.getMessage( ), e );
+            throw e;
         }
         catch( HttpAccessException | IOException e )
         {
-            throw new AppException( e.getMessage( ), e );
+            DISCOVERY_ERRORS.errorWithoutException( strKey, strMessage + OauthUtils.reason( e ) + " (" + RepeatedErrorLog.describe( e ) + ")", e );
+            // written above once, and not at each page
+            throw new AppException( e.getMessage( ), e, false );
         }
     }
 }

@@ -48,6 +48,8 @@ import fr.paris.lutece.util.httpaccess.HttpAccessException;
 import fr.paris.lutece.util.signrequest.RequestAuthenticator;
 import fr.paris.lutece.util.http.LogFacts;
 import fr.paris.lutece.plugins.oauth2.service.OauthUtils;
+import fr.paris.lutece.plugins.oauth2.service.SlowCallLog;
+import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
 
 /**
  * 
@@ -119,19 +121,23 @@ public abstract class AbstractJWTDataClient extends AbstractDataClient
      * 
      * @param token
      *            The token
+     * @param httpAccess
+     *            The HTTP client of the call
      * @return The response
      */
-    public String getData( Token token )
+    @Override
+    protected String getData( Token token, HttpAccess httpAccess )
     {
         String strResponse = null;
-        HttpAccess httpAccess = new HttpAccess( );
 
         String strUrl = getDataServerUri( );
 
         try
         {
             RequestAuthenticator authenticator = new BearerTokenAuthenticator( token.getAccessToken( ) );
+            long lStart = System.nanoTime( );
             strResponse = httpAccess.doGet( strUrl, authenticator, null );
+            SlowCallLog.answered( SlowCallLog.USERINFO, lStart );
             
             if ( StringUtils.isNotEmpty( strResponse )  )
             {                      
@@ -143,7 +149,7 @@ public abstract class AbstractJWTDataClient extends AbstractDataClient
         catch( HttpAccessException | TokenValidationException ex )
         {
             DATA_ERRORS.errorWithoutException( String.valueOf( getName( ) ), "OAuth2: the user data of the data client " + getName( ) + " (" + LogFacts.pathWithoutQuery( strUrl )
-                    + ") cannot be read: " + OauthUtils.reason( ex ) + " (" + ex.getClass( ).getSimpleName( ) + ")" );
+                    + ") cannot be read: " + OauthUtils.reason( ex ) + " (" + RepeatedErrorLog.describe( ex ) + ")", ex );
         }
 
         return strResponse;

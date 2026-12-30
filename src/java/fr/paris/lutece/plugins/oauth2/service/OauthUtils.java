@@ -35,6 +35,7 @@ package fr.paris.lutece.plugins.oauth2.service;
 
 import fr.paris.lutece.plugins.oauth2.web.Constants;
 import java.util.regex.Pattern;
+import org.apache.hc.core5.http.ConnectionRequestTimeoutException;
 import org.apache.commons.lang3.StringUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Set;
@@ -66,6 +67,8 @@ public class OauthUtils
     private static final Set<String> CONFIGURATION_REASONS = Set.of( "CLIENT_SECRET_ABSENT", "CLIENT_SECRET_TOO_SHORT", "TOKEN_ALGORITHM_REFUSED" );
     public static final String REASON_PROVIDER_STATUS = "PROVIDER_STATUS_";
     public static final String REASON_PROVIDER_UNREACHABLE = "PROVIDER_UNREACHABLE";
+    /** All the connections of the HTTP client of this instance are used: the provider was not called */
+    public static final String REASON_NO_FREE_CONNECTION = "NO_FREE_CONNECTION";
     public static final String REASON_PROVIDER_INVALID_JSON = "PROVIDER_INVALID_JSON";
     public static final String REASON_TOKEN_EXPIRED = "TOKEN_EXPIRED";
     public static final String REASON_TOKEN_SIGNATURE = "TOKEN_WRONG_SIGNATURE";
@@ -212,6 +215,10 @@ public class OauthUtils
         {
             String strError = providerError( ( (InvalidResponseStatus) t ).getResponseBody( ) );
             return REASON_PROVIDER_STATUS + ( (InvalidResponseStatus) t ).getResponseStatus( ) + ( isConfigurationError( strError ) ? "_" + strError : "" );
+        }
+        if ( t instanceof ConnectionRequestTimeoutException )
+        {
+            return REASON_NO_FREE_CONNECTION;
         }
         if ( t instanceof HttpAccessException )
         {

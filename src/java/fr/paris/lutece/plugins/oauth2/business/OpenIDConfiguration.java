@@ -42,6 +42,7 @@ import java.util.Objects;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import fr.paris.lutece.portal.service.util.AppException;
+import fr.paris.lutece.util.http.LogFacts;
 
 /**
  * OpenID Configuration
@@ -519,7 +520,7 @@ public class OpenIDConfiguration implements Serializable
         validateURI( _strIssuer, "issuer", false, false );
         if ( !_strIssuer.equals( strExpectedIssuer ) )
         {
-            throw new AppException( "Expected issuer " + strExpectedIssuer + ", but got " + _strIssuer );
+            throw new AppException( "Expected issuer " + LogFacts.pathWithoutQuery( strExpectedIssuer ) + ", but got " + LogFacts.pathWithoutQuery( _strIssuer ), null, false );
         }
     }
 
@@ -595,7 +596,7 @@ public class OpenIDConfiguration implements Serializable
         }
         if ( Arrays.stream( _tokenEndpointAuthSigningAlgValuesSupported ).anyMatch( alg -> "none".equals( alg ) ) )
         {
-            throw new AppException( "The algorithm none MUST NOT be used for the token endpoint auth signing alg values supported" );
+            throw new AppException( "The algorithm none MUST NOT be used for the token endpoint auth signing alg values supported", null, false );
         }
     }
 
@@ -613,7 +614,7 @@ public class OpenIDConfiguration implements Serializable
         Objects.requireNonNull( _idTokenSigningAlgValuesSupported, "ID Token signing alg values supported is required" );
         if ( Arrays.stream( _idTokenSigningAlgValuesSupported ).noneMatch( alg -> "RS256".equals( alg ) ) )
         {
-            throw new AppException( "The algorithm RS256 MUST be included in ID Token signing alg values supported" );
+            throw new AppException( "The algorithm RS256 MUST be included in ID Token signing alg values supported", null, false );
         }
     }
 
@@ -629,20 +630,20 @@ public class OpenIDConfiguration implements Serializable
             URI theURI = new URI( strURI );
             if ( !theURI.getScheme( ).equals( "https" ) )
             {
-                throw new AppException( strFieldName + " must be a URL using the https scheme" );
+                throw new AppException( strFieldName + " must be a URL using the https scheme", null, false );
             }
             if ( !queryAllowed && theURI.getQuery( ) != null )
             {
-                throw new AppException( strFieldName + " must be a URL with no query component" );
+                throw new AppException( strFieldName + " must be a URL with no query component", null, false );
             }
             if ( !fragmentAllowed && theURI.getFragment( ) != null )
             {
-                throw new AppException( strFieldName + " must be a URL with no fragment  component" );
+                throw new AppException( strFieldName + " must be a URL with no fragment  component", null, false );
             }
         }
         catch( URISyntaxException e )
         {
-            throw new AppException( "Unable to validate URI <" + strURI + "> for field " + strFieldName + ": " + e.getMessage( ), e );
+            throw new AppException( "Unable to validate URI <" + LogFacts.pathWithoutQuery( strURI ) + "> for field " + strFieldName + ": " + e.getReason( ), e, false );
         }
     }
 }

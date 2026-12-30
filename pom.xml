@@ -32,7 +32,7 @@
         <dependency>
             <groupId>fr.paris.lutece.plugins</groupId>
             <artifactId>library-httpaccess</artifactId>
-            <version>[4.0.0,)</version>
+            <version>[4.0.3-beta-01,)</version>
         </dependency>
 
         <!-- Used by JJWT JWT Parser implementation -->

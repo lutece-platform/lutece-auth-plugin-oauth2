@@ -39,9 +39,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.ConnectException;
+import java.net.SocketTimeoutException;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+import org.apache.hc.core5.http.ConnectionRequestTimeoutException;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.core.LogEvent;
@@ -123,6 +125,25 @@ public class TokenServiceRefreshLogTest
         assertEquals( 2, _listEvents.size( ) );
         assertLine( 0, Level.ERROR, "status 400, invalid_client" );
         assertLine( 1, Level.ERROR, "status 401" );
+    }
+
+    /**
+     * No free connection in the pool of the instance: the provider was not called, the log does not accuse it. Each cause is written once.
+     */
+    @Test
+    void testNoFreeConnectionIsNotAnOutage( )
+    {
+        for ( int i = 0; i < 3; i++ )
+        {
+            TokenService.refreshFailed( new HttpAccessException( CANARY, new ConnectionRequestTimeoutException( CANARY ) ) );
+            TokenService.refreshFailed( new HttpAccessException( CANARY, new SocketTimeoutException( CANARY ) ) );
+        }
+
+        assertEquals( 2, _listEvents.size( ) );
+        assertLine( 0, Level.ERROR, "no free connection" );
+        assertLine( 1, Level.ERROR, "SocketTimeoutException" );
+        assertFalse( _listEvents.get( 0 ).getMessage( ).getFormattedMessage( ).contains( "can not be reached" ) );
+        assertEquals( "NO_FREE_CONNECTION", OauthUtils.reason( new HttpAccessException( CANARY, new ConnectionRequestTimeoutException( CANARY ) ) ) );
     }
 
     /**
