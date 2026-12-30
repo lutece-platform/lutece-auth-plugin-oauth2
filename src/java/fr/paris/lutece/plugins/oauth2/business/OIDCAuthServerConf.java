@@ -37,6 +37,8 @@ import java.io.IOException;
 import java.util.Objects;
 import java.util.Set;
 
+import org.apache.commons.lang3.StringUtils;
+
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -72,6 +74,15 @@ public class OIDCAuthServerConf extends AuthServerConf
     public boolean isEnableJwtParser( )
     {
         return true;
+    }
+
+    /**
+     * {@inheritDoc} Only the configured values are read: the endpoints given by the discovery are not asked for.
+     */
+    @Override
+    public boolean isConfigured( )
+    {
+        return !StringUtils.isAllBlank( getIssuer( ), super.getAuthorizationEndpointUri( ), super.getTokenEndpointUri( ) );
     }
 
     @Override

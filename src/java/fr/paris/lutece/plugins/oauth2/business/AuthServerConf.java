@@ -36,6 +36,8 @@ package fr.paris.lutece.plugins.oauth2.business;
 import java.io.Serializable;
 import java.util.Set;
 
+import org.apache.commons.lang3.StringUtils;
+
 /**
  * ServerConfiguration
  */
@@ -84,6 +86,16 @@ public class AuthServerConf implements Serializable
     public void setName( String strName )
     {
         this._strName = strName;
+    }
+
+    /**
+     * Tells whether this server is configured: a sign-in needs its issuer or one of its addresses. No call is made to the server.
+     *
+     * @return true if the issuer, the authorization endpoint or the token endpoint is set
+     */
+    public boolean isConfigured( )
+    {
+        return !StringUtils.isAllBlank( getIssuer( ), getAuthorizationEndpointUri( ), getTokenEndpointUri( ) );
     }
 
     /**

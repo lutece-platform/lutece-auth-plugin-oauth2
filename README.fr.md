@@ -48,7 +48,7 @@ Configuration du Callback Handler
 |-----------------|-----------------|-----------------|
 |  `oauth2.callbackHandler.jwtParser` | Implémentation du parser JWT| oauth2.jjwtJWTParser ou oauth2.mitreJWTParser|
 |  `oauth2.callbackHandler.default` | Indique si ce callback handler est celui par défaut| true / false|
-|  `oauth2.callbackHandler.server` | Référence au bean de configuration du serveur OAuth2| oauth2.oIDCServer ou oauth2.server|
+|  `oauth2.callbackHandler.server` | Référence au bean de configuration du serveur OAuth2. Il reçoit aussi les refresh tokens. S'il n'est pas configuré du tout, les refresh tokens vont à oauth2.server ; un serveur qui ne répond pas n'est jamais remplacé par l'autre| oauth2.oIDCServer ou oauth2.server|
 Configuration du DataClient LogUserInfo
 | Paramètre| Description|
 |-----------------|-----------------|

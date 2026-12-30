@@ -143,7 +143,7 @@
                     </tr>
                     <tr>
                         <td><code>oauth2.callbackHandler.server</code></td>
-                        <td>Reference to the OAuth2 server configuration bean</td>
+                        <td>Reference to the OAuth2 server configuration bean. It also receives the refresh tokens. If it is not configured at all, the refresh tokens go to oauth2.server; a server that does not answer is never replaced by the other one</td>
                         <td>oauth2.oIDCServer or oauth2.server</td>
                     </tr>
                 </table>

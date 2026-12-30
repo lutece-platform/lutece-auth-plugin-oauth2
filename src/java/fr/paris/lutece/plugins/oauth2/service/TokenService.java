@@ -56,6 +56,7 @@ import fr.paris.lutece.plugins.oauth2.business.AuthServerConf;
 import fr.paris.lutece.plugins.oauth2.business.Token;
 import fr.paris.lutece.plugins.oauth2.jwt.JWTParser;
 import fr.paris.lutece.plugins.oauth2.jwt.TokenValidationException;
+import fr.paris.lutece.plugins.oauth2.web.CallbackHandler;
 import fr.paris.lutece.plugins.oauth2.web.Constants;
 import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
 import fr.paris.lutece.util.httpaccess.HttpAccess;
@@ -76,6 +77,9 @@ public class TokenService
     @Inject
     @Named( BEAN_AUTH_SERVER_CONF )
     private AuthServerConf _defaultauthServerConfig;
+
+    @Inject
+    private CallbackHandlerService _callbackHandlerService;
 
    private static final Logger _logger = LogManager.getLogger(Constants.LOGGER_OAUTH2);
     private static final RepeatedErrorLog REPEATED_ERRORS = new RepeatedErrorLog( _logger );
@@ -101,7 +105,8 @@ public class TokenService
     }
 
     /**
-     * Retrieve a token using an authorization code
+     * Retrieve a token using an authorization code, at the server of the default callback handler. The server oauth2.server is used if that one is not
+     * configured at all.
      * 
      * @param strAuthorizationCode
      *            The authorization code
@@ -119,7 +124,11 @@ public class TokenService
             throws IOException, HttpAccessException, TokenValidationException
     {
 
-        return getToken( null, _defaultClientConfig, _defaultauthServerConfig, strAuthorizationCode, session, jWTParser, strStoredNonce,null );
+        CallbackHandler handler = getConfiguredHandler( );
+
+        return handler != null
+                ? getToken( null, handler.getAuthClientConf( ), handler.getAuthServerConf( ), strAuthorizationCode, session, jWTParser, strStoredNonce, null )
+                : getToken( null, _defaultClientConfig, _defaultauthServerConfig, strAuthorizationCode, session, jWTParser, strStoredNonce, null );
     }
 
     /**
@@ -185,12 +194,9 @@ public class TokenService
 
     /**
      *
-     * Validate refresh token
+     * Validate refresh token, at the server of the default callback handler: the one of the sign-in. The server oauth2.server is used if that one is
+     * not configured at all.
      * 
-     * @param clientConfig
-     *            ClientConf
-     * @param authServerConf
-     *            AutConf
      * @param strRefreshToken
      *            refreshToken
      * @return true if the refresh token is already good
@@ -199,7 +205,10 @@ public class TokenService
     public boolean validateRefreshToken( String strRefreshToken )
     {
 
-        return validateRefreshToken( _defaultClientConfig, _defaultauthServerConfig, strRefreshToken );
+        CallbackHandler handler = getConfiguredHandler( );
+
+        return handler != null ? validateRefreshToken( handler.getAuthClientConf( ), handler.getAuthServerConf( ), strRefreshToken )
+                : validateRefreshToken( _defaultClientConfig, _defaultauthServerConfig, strRefreshToken );
     }
 
     /**
@@ -222,15 +231,13 @@ public class TokenService
         Map<String, String> mapResponseHeader = new ConcurrentHashMap<String, String>( );
         mapParameters.put( Constants.PARAMETER_GRANT_TYPE, Constants.GRANT_TYPE_REFRESH_TOKEN );
         mapParameters.put( Constants.PARAMETER_REFRESH_TOKEN, strRefreshToken );
-        mapParameters.put( Constants.PARAMETER_CLIENT_ID, clientConfig.getClientId( ) );
-        mapParameters.put( Constants.PARAMETER_CLIENT_SECRET, clientConfig.getClientSecret( ) );
+        putClient( mapParameters, clientConfig );
         HttpAccess httpAccess = new HttpAccess( );
-        String strUrl = authServerConf.getTokenEndpointUri( );
-
-        _logger.debug( "Validate refresh token: POST {} parameters: {}", ( ) -> LogFacts.pathWithoutQuery( strUrl ), ( ) -> OauthUtils.traceMap( mapParameters ) );
 
         try
         {
+            String strUrl = getTokenEndpointUri( authServerConf );
+            _logger.debug( "Validate refresh token: POST {} parameters: {}", ( ) -> LogFacts.pathWithoutQuery( strUrl ), ( ) -> OauthUtils.traceMap( mapParameters ) );
             String strResponse = httpAccess.doPost( strUrl, mapParameters, null, null, mapResponseHeader );
             if ( isRefreshAccepted( strResponse ) )
             {
@@ -247,20 +254,85 @@ public class TokenService
 
     /**
      *
-     * Get new Token using refresh token
+     * Get new Token using refresh token, at the server of the default callback handler: the one of the sign-in. The server oauth2.server is used if that one is
+     * not configured at all.
      * 
-     * @param clientConfig
-     *            ClientConf
-     * @param authServerConf
-     *            AutConf
      * @param strRefreshToken
      *            refreshToken
-     * @return true if the refresh token is already good
+     * @return the new token, or null if there is none
      *
      */
     public Token getTokenByRefreshToken( String strRefreshToken )
     {
-        return getTokenByRefreshToken( _defaultClientConfig, _defaultauthServerConfig, strRefreshToken );
+        CallbackHandler handler = getConfiguredHandler( );
+
+        return handler != null ? getTokenByRefreshToken( handler.getAuthClientConf( ), handler.getAuthServerConf( ), strRefreshToken )
+                : getTokenByRefreshToken( _defaultClientConfig, _defaultauthServerConfig, strRefreshToken );
+    }
+
+    /**
+     * Gives the default callback handler, whose client and server are the ones of the sign-in. It is read at each call and not injected: the handler itself
+     * needs this service. A server that is configured but does not answer is still the one to use.
+     * <p>
+     * Limit: on a site with several callback handlers, a user may have signed in with another handler than the default one. The caller has to give the client
+     * and the server in that case.
+     * </p>
+     *
+     * @return the default callback handler, or null if its server is not configured at all: the beans oauth2.client and oauth2.server are used then
+     */
+    private CallbackHandler getConfiguredHandler( )
+    {
+        CallbackHandler handler = _callbackHandlerService.getCallbackHandler( null );
+
+        return handler != null && handler.getAuthServerConf( ) != null && handler.getAuthServerConf( ).isConfigured( ) ? handler : null;
+    }
+
+    /**
+     * Puts the identification of the client in the parameters of a call to the token endpoint. A public client has no secret.
+     *
+     * @param mapParameters
+     *            the parameters of the call
+     * @param clientConfig
+     *            the client configuration
+     */
+    private static void putClient( Map<String, String> mapParameters, AuthClientConf clientConfig )
+    {
+        mapParameters.put( Constants.PARAMETER_CLIENT_ID, clientConfig.getClientId( ) );
+
+        if ( !clientConfig.isPublic( ) )
+        {
+            mapParameters.put( Constants.PARAMETER_CLIENT_SECRET, clientConfig.getClientSecret( ) );
+        }
+    }
+
+    /**
+     * Gives the address of the token endpoint. An OpenID Connect server may have to be asked for it: its failure is the one of any call to the provider.
+     *
+     * @param authServerConf
+     *            the server configuration
+     * @return the address
+     * @throws HttpAccessException
+     *             if the server does not give its configuration, or gives no token endpoint
+     */
+    private static String getTokenEndpointUri( AuthServerConf authServerConf ) throws HttpAccessException
+    {
+        String strUrl;
+
+        try
+        {
+            strUrl = authServerConf.getTokenEndpointUri( );
+        }
+        catch( RuntimeException e )
+        {
+            throw new HttpAccessException( "The configuration of the OpenID Connect server can not be read", e );
+        }
+
+        if ( StringUtils.isBlank( strUrl ) )
+        {
+            throw new HttpAccessException( "The server has no token endpoint", null );
+        }
+
+        return strUrl;
     }
 
     /**
@@ -283,16 +355,14 @@ public class TokenService
         Map<String, String> mapResponseHeader = new ConcurrentHashMap<String, String>( );
         mapParameters.put( Constants.PARAMETER_GRANT_TYPE, Constants.GRANT_TYPE_REFRESH_TOKEN );
         mapParameters.put( Constants.PARAMETER_REFRESH_TOKEN, strRefreshToken );
-        mapParameters.put( Constants.PARAMETER_CLIENT_ID, clientConfig.getClientId( ) );
-        mapParameters.put( Constants.PARAMETER_CLIENT_SECRET, clientConfig.getClientSecret( ) );
+        putClient( mapParameters, clientConfig );
         Token newToken = null;
         HttpAccess httpAccess = new HttpAccess( );
-        String strUrl = authServerConf.getTokenEndpointUri( );
-
-        _logger.debug( "Get token by refresh token: POST {} parameters: {}", ( ) -> LogFacts.pathWithoutQuery( strUrl ), ( ) -> OauthUtils.traceMap( mapParameters ) );
 
         try
         {
+            String strUrl = getTokenEndpointUri( authServerConf );
+            _logger.debug( "Get token by refresh token: POST {} parameters: {}", ( ) -> LogFacts.pathWithoutQuery( strUrl ), ( ) -> OauthUtils.traceMap( mapParameters ) );
             Instant tokenCreationTime = Instant.now( ); // record the creation time before the request to account for the round trip time
             String strResponse = httpAccess.doPost( strUrl, mapParameters, null, null, mapResponseHeader );
             if ( isRefreshAccepted( strResponse ) )
