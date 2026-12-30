@@ -133,8 +133,8 @@
                     </tr>
                     <tr>
                         <td><code>oauth2.callbackHandler.jwtParser</code></td>
-                        <td>JWT parser implementation</td>
-                        <td>oauth2.jjwtJWTParser or oauth2.mitreJWTParser</td>
+                        <td>JWT parser implementation (name of a CDI bean, oauth2.jjwtJWTParser if there is no such bean). The former key oauth2.callbackHandler.jWTParser is used first when it has a value</td>
+                        <td>oauth2.jjwtJWTParser</td>
                     </tr>
                     <tr>
                         <td><code>oauth2.callbackHandler.default</code></td>
@@ -180,11 +180,6 @@
                         <th>Values</th>
                     </tr>
                     <tr>
-                        <td><code>oauth2.jwtParser</code></td>
-                        <td>Default JWT Parser implementation</td>
-                        <td>jjwt or mitre</td>
-                    </tr>
-                    <tr>
                         <td><code>oauth2.error.page</code></td>
                         <td>JSP page for OAuth2 error handling</td>
                         <td>jsp/site/Portal.jsp?page=oauth2HandleError&amp;view=error</td>
@@ -218,8 +213,6 @@ oauth2.dataclient.logUserInfo.scopes=openid,profile,email,address,phone
 # Error handling
 oauth2.error.page=jsp/site/Portal.jsp?page=oauth2HandleError&amp;view=error
 
-# JWT Parser Implementation
-oauth2.jwtParser=jjwt
 </pre>
                 </div>
 
@@ -232,9 +225,6 @@ oauth2.jwtParser=jjwt
                     <li><strong>OpenID Connect vs Direct Configuration:</strong> 
                     If your OAuth2 server supports OpenID Connect, it is recommended to use <code>oauth2.oIDCServer.issuer</code> 
                     for simpler and automatic configuration. Otherwise, use direct configuration with <code>oauth2.server.*</code></li>
-                    
-                    <li><strong>JWT Parser:</strong> The choice between JJWT and MITRE depends on your implementation. 
-                    JJWT is lighter, while Nimbus JOSE + JWT offers more features</li>
                     
                     <li><strong>PKCE:</strong> PKCE support is recommended for mobile applications and public clients</li>
                     

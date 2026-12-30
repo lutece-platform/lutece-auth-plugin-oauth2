@@ -133,8 +133,8 @@
                     </tr>
                     <tr>
                         <td><code>oauth2.callbackHandler.jwtParser</code></td>
-                        <td>Implémentation du parser JWT</td>
-                        <td>oauth2.jjwtJWTParser ou oauth2.mitreJWTParser</td>
+                        <td>Implémentation du parser JWT (nom d'un bean CDI, oauth2.jjwtJWTParser si ce bean n'existe pas). L'ancienne clé oauth2.callbackHandler.jWTParser passe avant quand elle a une valeur</td>
+                        <td>oauth2.jjwtJWTParser</td>
                     </tr>
                     <tr>
                         <td><code>oauth2.callbackHandler.default</code></td>
@@ -180,11 +180,6 @@
                         <th>Valeurs</th>
                     </tr>
                     <tr>
-                        <td><code>oauth2.jwtParser</code></td>
-                        <td>Implémentation du JWT Parser par défaut</td>
-                        <td>jjwt ou mitre</td>
-                    </tr>
-                    <tr>
                         <td><code>oauth2.error.page</code></td>
                         <td>Page JSP de gestion des erreurs OAuth2</td>
                         <td>jsp/site/Portal.jsp?page=oauth2HandleError&amp;view=error</td>
@@ -218,8 +213,6 @@ oauth2.dataclient.logUserInfo.scopes=openid,profile,email,address,phone
 # Gestion des erreurs
 oauth2.error.page=jsp/site/Portal.jsp?page=oauth2HandleError&amp;view=error
 
-# Implémentation JWT Parser
-oauth2.jwtParser=jjwt
 </pre>
                 </div>
 
@@ -232,9 +225,6 @@ oauth2.jwtParser=jjwt
                     <li><strong>OpenID Connect vs Configuration directe :</strong> 
                     Si votre serveur OAuth2 supporte OpenID Connect, il est recommandé d'utiliser <code>oauth2.oIDCServer.issuer</code> 
                     pour une configuration plus simple et automatique. Sinon, utilisez la configuration directe avec <code>oauth2.server.*</code></li>
-                    
-                    <li><strong>JWT Parser :</strong> Le choix entre JJWT et MITRE dépend de votre implémentation. 
-                    JJWT est plus léger, tandis que Nimbus JOSE + JWT offre plus de fonctionnalités</li>
                     
                     <li><strong>PKCE :</strong> Le support PKCE est recommandé pour les applications mobiles et les clients publics</li>
                     

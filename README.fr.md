@@ -46,7 +46,7 @@ Configuration du Serveur OAuth2 (Directe)
 Configuration du Callback Handler
 | Paramètre| Description| Valeurs|
 |-----------------|-----------------|-----------------|
-|  `oauth2.callbackHandler.jwtParser` | Implémentation du parser JWT| oauth2.jjwtJWTParser ou oauth2.mitreJWTParser|
+|  `oauth2.callbackHandler.jwtParser` | Implémentation du parser JWT (nom d'un bean CDI, oauth2.jjwtJWTParser si ce bean n'existe pas). L'ancienne clé oauth2.callbackHandler.jWTParser passe avant quand elle a une valeur| oauth2.jjwtJWTParser|
 |  `oauth2.callbackHandler.default` | Indique si ce callback handler est celui par défaut| true / false|
 |  `oauth2.callbackHandler.server` | Référence au bean de configuration du serveur OAuth2. Il reçoit aussi les refresh tokens. S'il n'est pas configuré du tout, les refresh tokens vont à oauth2.server ; un serveur qui ne répond pas n'est jamais remplacé par l'autre| oauth2.oIDCServer ou oauth2.server|
 Configuration du DataClient LogUserInfo
@@ -59,7 +59,6 @@ Configuration du DataClient LogUserInfo
 Configuration Globale
 | Paramètre| Description| Valeurs|
 |-----------------|-----------------|-----------------|
-|  `oauth2.jwtParser` | Implémentation du JWT Parser par défaut| jjwt ou mitre|
 |  `oauth2.error.page` | Page JSP de gestion des erreurs OAuth2| jsp/site/Portal.jsp?page=oauth2HandleError&view=error|
 Exemple de Configuration Complète
 ```
@@ -88,15 +87,11 @@ oauth2.dataclient.logUserInfo.scopes=openid,profile,email,address,phone
 # Gestion des erreurs
 oauth2.error.page=jsp/site/Portal.jsp?page=oauth2HandleError&view=error
 
-# Implémentation JWT Parser
-oauth2.jwtParser=jjwt
-
 ```
 Recommandations
  
 *  **Sécurité :** Les valeurs `clientId` et `clientSecret` ne doivent jamais être conservées en dur en environnement de production. Utilisez un système de gestion des secrets(variables d'environnement, vaults, fichiers sécurisés, etc.)
 *  **OpenID Connect vs Configuration directe :** Si votre serveur OAuth2 supporte OpenID Connect, il est recommandé d'utiliser `oauth2.oIDCServer.issuer` pour une configuration plus simple et automatique. Sinon, utilisez la configuration directe avec `oauth2.server.*` 
-*  **JWT Parser :** Le choix entre JJWT et MITRE dépend de votre implémentation. JJWT est plus léger, tandis que Nimbus JOSE + JWT offre plus de fonctionnalités
 *  **PKCE :** Le support PKCE est recommandé pour les applications mobiles et les clients publics
 *  **Scopes :** Adaptez la liste des scopes en fonction des informations dont vous avez besoin du serveur OAuth2
 
